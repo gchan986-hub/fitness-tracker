@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { formatDate, todayLocal } from '../lib/id'
 import { CalendarView } from './CalendarView'
+import { WeeklySummary } from './WeeklySummary'
 import { routineExercisesFrom, weekdayOf } from '../lib/routines'
 import { formatSessionLength } from '../lib/session'
 import { exerciseLabel } from '../lib/equipment'
@@ -15,6 +16,8 @@ interface Props {
   onEdit: (w: Workout) => void
   onDelete: (w: Workout) => void
   onSaveRoutine: (input: RoutineInput) => Promise<boolean>
+  weeklyGoal: number
+  onWeeklyGoalChange: (n: number) => void
 }
 
 function describe(ex: ExerciseEntry, units: Units): string {
@@ -55,7 +58,7 @@ function readView(): View {
   }
 }
 
-export function History({ workouts, units, onEdit, onDelete, onSaveRoutine }: Props) {
+export function History({ workouts, units, onEdit, onDelete, onSaveRoutine, weeklyGoal, onWeeklyGoalChange }: Props) {
   const [savingFrom, setSavingFrom] = useState<string>()
   const today = todayLocal()
   const [view, setViewState] = useState<View>(readView)
@@ -139,6 +142,7 @@ export function History({ workouts, units, onEdit, onDelete, onSaveRoutine }: Pr
           </button>
         </div>
       </div>
+      <WeeklySummary workouts={workouts} units={units} goal={weeklyGoal} onGoalChange={onWeeklyGoalChange} today={today} />
       {view === 'calendar' ? (
         <>
           <CalendarView

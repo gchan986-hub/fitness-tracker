@@ -33,6 +33,8 @@ import {
 } from './lib/rest'
 import { findRoutineByName, fullCatalog } from './lib/routines'
 import { exerciseCatalog } from './lib/stats'
+import { todayLocal } from './lib/id'
+import { readWeeklyGoal, saveWeeklyGoal, weekStart, weekStats, weeklyStreak } from './lib/weekly'
 import type { BodyWeight, Profile, Routine, RoutineInput, Units, Workout } from './lib/types'
 
 type Tab = 'log' | 'history' | 'progress' | 'routines' | 'settings'
@@ -74,6 +76,11 @@ export default function App() {
   const [restSec, setRestSec] = useState(readRestSec)
   const [restSound, setRestSound] = useState(readRestSound)
   const [restFlash, setRestFlash] = useState(readRestFlash)
+  const [weeklyGoal, setWeeklyGoal] = useState(readWeeklyGoal)
+  const changeWeeklyGoal = (n: number) => {
+    setWeeklyGoal(n)
+    saveWeeklyGoal(n)
+  }
   const [rest, setRestState] = useState<RestState | null>(() => readRestState())
   const formRef = useRef<WorkoutFormHandle>(null)
 
@@ -209,6 +216,7 @@ export default function App() {
             )}
             {/* The new-workout form stays mounted so an in-progress session survives switching tabs. */}
             <div hidden={tab !== 'log' || !!editing}>
+              {workouts.length > 0 && <StreakLine workouts={workouts} goal={weeklyGoal} onOpen={() => goTo('history')} />}
               <WorkoutForm
                 ref={formRef}
                 units={units}
@@ -251,6 +259,8 @@ export default function App() {
                   setToast('Workout deleted')
                 }}
                 onSaveRoutine={saveRoutineInput}
+                weeklyGoal={weeklyGoal}
+                onWeeklyGoalChange={changeWeeklyGoal}
               />
             )}
             {tab === 'progress' && (
@@ -332,5 +342,22 @@ export default function App() {
         ))}
       </nav>
     </div>
+  )
+}
+
+/** One-line weekly progress shown above the Log screen. Tapping it opens the full summary in History. */
+function StreakLine({ workouts, goal, onOpen }: { workouts: Workout[]; goal: number; onOpen: () => void }) {
+  const today = todayLocal()
+  const { current } = weeklyStreak(workouts, goal, today)
+  const days = weekStats(workouts, weekStart(today)).days
+  const left = Math.max(0, goal - days)
+  return (
+    <button type="button" className="streak-line" onClick={onOpen} aria-label="Weekly progress">
+      {current > 0 ? <strong>🔥 {current}-week streak</strong> : <strong>This week</strong>}
+      <span>
+        {' '}
+        · {days} of {goal} days{left === 0 ? ' ✓' : ''}
+      </span>
+    </button>
   )
 }

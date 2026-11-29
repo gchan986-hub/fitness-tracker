@@ -219,3 +219,22 @@ button:disabled { opacity: 0.5; cursor: default; }
 .unticked-list li { margin-bottom: 0.2rem; }
 .confirm-actions { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
 .confirm-actions button { min-height: 48px; width: 100%; }
+.weekly-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.weekly-head h3 { margin: 0; }
+.weekly-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem 1rem; margin: 0.75rem 0; }
+.weekly-stats dt { font-size: 0.8rem; color: var(--muted); }
+.weekly-stats dd { margin: 0.1rem 0 0; font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.weekly-stats dd.muted { font-size: 0.78rem; font-weight: 400; }
+.streak { margin: 0.25rem 0 0.75rem; }
+.week-bars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 0.3rem; align-items: end; }
+.week-bar { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; }
+.week-count { font-size: 0.75rem; color: var(--muted); min-height: 1em; font-variant-numeric: tabular-nums; }
+.week-track { position: relative; width: 100%; max-width: 28px; height: 72px; border-radius: 6px; background: color-mix(in srgb, var(--text) 7%, transparent); overflow: hidden; }
+.week-fill { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--muted) 55%, transparent); border-radius: 6px 6px 0 0; }
+.week-bar.met .week-fill { background: var(--accent); }
+.week-goal { position: absolute; left: 0; right: 0; height: 0; z-index: 1; border-top: 2px dashed color-mix(in srgb, var(--text) 40%, transparent); }
+.week-label { font-size: 0.68rem; color: var(--muted); white-space: nowrap; }
+.week-bar.current .week-label { color: var(--accent); font-weight: 700; }
+.weekly-goal { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.75rem; font-size: 0.9rem; color: var(--muted); }
+.weekly-goal select { width: auto; color: var(--text); }
+.streak-line { display: block; width: 100%; text-align: left; margin: 0 0 0.25rem; padding: 0.55rem 0.85rem; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); font-size: 0.95rem; }

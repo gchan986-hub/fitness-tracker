@@ -7,6 +7,7 @@ import { _resetForTests, getProfile, listBodyWeights, listRoutines, saveBodyWeig
 import { cardio, sets, workout } from './test/fixtures'
 import { todayLocal } from './lib/id'
 import { shiftMonth } from './lib/calendar'
+import { addDays, weekStart } from './lib/weekly'
 
 beforeEach(async () => {
   await _resetForTests()
@@ -606,7 +607,7 @@ describe('App', () => {
       expect(await screen.findByText('Workout saved')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Start now' })).toBeInTheDocument()
       await user.click(tab('History'))
-      expect(await screen.findByText('45 min')).toBeInTheDocument() // bodyweight-free set at 0 kg: no volume shown
+      expect(await screen.findByText('45 min', { selector: '.history-head span' })).toBeInTheDocument() // bodyweight-free set at 0 kg: no volume shown
     })
 
     it('can be started by hand and reset', async () => {
@@ -1123,6 +1124,65 @@ describe('App', () => {
       await user.click(screen.getByRole('button', { name: 'Save changes' }))
       expect(prompt()).not.toBeInTheDocument()
       expect(await screen.findByText('Workout updated')).toBeInTheDocument()
+    })
+  })
+
+  describe('weekly summary and streaks', () => {
+    const mon = weekStart(todayLocal())
+    const squat = { name: 'Squat', sets: sets([5, 100]) }
+
+    async function seed() {
+      // Two weeks ago and last week: 3 days each. This week so far: 2 days.
+      for (const d of [-14, -12, -10, -7, -5, -3]) await saveWorkout(workout(addDays(mon, d), [squat]))
+      await saveWorkout(workout(mon, [squat], { durationSec: 3600 }))
+      await saveWorkout(workout(addDays(mon, 1), [cardio('Run', 1500, 5)], { durationSec: 1500 }))
+    }
+
+    it('summarises this week against last week and counts the streak', async () => {
+      await seed()
+      const user = userEvent.setup()
+      render(<App />)
+      await user.click(await screen.findByRole('button', { name: 'History' }))
+      const card = within(screen.getByRole('region', { name: 'Weekly summary' }))
+      expect(card.getByText('2 / 3')).toBeInTheDocument()
+      expect(card.getByText('Last week 3')).toBeInTheDocument()
+      expect(card.getByText('1 h 25 min')).toBeInTheDocument()
+      expect(card.getByText('500 kg')).toBeInTheDocument()
+      expect(card.getByText('Last week 1,500 kg')).toBeInTheDocument()
+      expect(card.getByText('5 km')).toBeInTheDocument()
+      // Goal 3: last two weeks hit it; this week (2 days) is still in progress
+      expect(card.getByText('🔥 2 weeks in a row')).toBeInTheDocument()
+      const bars = card.getAllByRole('listitem')
+      expect(bars).toHaveLength(8)
+      expect(bars.at(-1)).toHaveAccessibleName(/2 days$/)
+      expect(bars.at(-2)).toHaveAccessibleName(/3 days, goal met$/)
+
+      // Lowering the goal to 2 makes this week count too
+      await user.selectOptions(card.getByLabelText('Weekly goal'), '2')
+      expect(card.getByText('🔥 3 weeks in a row')).toBeInTheDocument()
+      expect(localStorage.getItem('fitness-tracker:weekly-goal')).toBe('2')
+    })
+
+    it('shows a streak line on the Log screen that opens History', async () => {
+      await seed()
+      const user = userEvent.setup()
+      render(<App />)
+      const line = await screen.findByRole('button', { name: 'Weekly progress' })
+      expect(line).toHaveTextContent('🔥 2-week streak · 2 of 3 days')
+      await user.click(line)
+      expect(screen.getByRole('region', { name: 'Weekly summary' })).toBeInTheDocument()
+    })
+
+    it('invites you to start a streak, and hides the Log line until something is logged', async () => {
+      const user = userEvent.setup()
+      const first = render(<App />)
+      await screen.findByRole('heading', { name: 'Log workout' })
+      expect(screen.queryByRole('button', { name: 'Weekly progress' })).not.toBeInTheDocument()
+      first.unmount()
+      await saveWorkout(workout('2020-01-06', [squat]))
+      render(<App />)
+      await user.click(await screen.findByRole('button', { name: 'History' }))
+      expect(within(screen.getByRole('region', { name: 'Weekly summary' })).getByText('Train 3 days this week to start a streak.')).toBeInTheDocument()
     })
   })
 })
