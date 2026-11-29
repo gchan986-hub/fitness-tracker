@@ -24,6 +24,13 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** Matches a list button for `name`, whatever its equipment ("Add Bench Press · Barbell"). */
 const addButton = (name: string) => new RegExp(`^Add ${escape(name)}( · .+)?$`)
 
+/** Taps Save workout and, if asked about unticked sets, counts them as done (most tests don't tick sets). */
+async function saveWorkoutNow(user: User) {
+  await user.click(screen.getByRole('button', { name: 'Save workout' }))
+  const prompt = screen.queryByRole('dialog', { name: /ticked$/ })
+  if (prompt) await user.click(within(prompt).getByRole('button', { name: 'Mark them done & save' }))
+}
+
 /** Taps "+ Add exercise", searches, and picks the exercise (adding it as new if it isn't listed). */
 async function addExercise(user: User, name: string, asNew?: 'weights' | 'cardio') {
   await user.click(await screen.findByRole('button', { name: '+ Add exercise' }))
@@ -49,7 +56,7 @@ describe('App', () => {
     await user.type(screen.getByLabelText('Exercise 1 set 1 weight'), '80')
     await user.click(screen.getByRole('button', { name: '+ Add set' }))
     expect(screen.getByLabelText('Exercise 1 set 2 weight')).toHaveValue('80')
-    await user.click(screen.getByRole('button', { name: 'Save workout' }))
+    await saveWorkoutNow(user)
 
     expect(await screen.findByText('Workout saved')).toBeInTheDocument()
     expect(screen.queryByLabelText('Exercise 1 name')).not.toBeInTheDocument()
@@ -66,7 +73,7 @@ describe('App', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Add at least one exercise.')
 
     await addExercise(user, 'Squat')
-    await user.click(screen.getByRole('button', { name: 'Save workout' }))
+    await saveWorkoutNow(user)
     expect(screen.getByRole('alert')).toHaveTextContent(/reps must be a whole number/)
   })
 
@@ -211,7 +218,7 @@ describe('App', () => {
     await addExercise(user, 'Squat')
     await user.type(screen.getByLabelText('Exercise 2 set 1 reps'), '5')
     await user.type(screen.getByLabelText('Exercise 2 set 1 weight'), '100')
-    await user.click(screen.getByRole('button', { name: 'Save workout' }))
+    await saveWorkoutNow(user)
     expect(await screen.findByText('Workout saved')).toBeInTheDocument()
 
     await user.click(tab('History'))
@@ -224,7 +231,7 @@ describe('App', () => {
     render(<App />)
     await addExercise(user, 'Run')
     await user.type(screen.getByLabelText('Exercise 1 seconds'), '75')
-    await user.click(screen.getByRole('button', { name: 'Save workout' }))
+    await saveWorkoutNow(user)
     expect(screen.getByRole('alert')).toHaveTextContent('Run: enter a time')
   })
 
@@ -285,7 +292,7 @@ describe('App', () => {
         ],
       },
     ])
-    await user.click(screen.getByRole('button', { name: 'Save workout' }))
+    await saveWorkoutNow(user)
     expect(await screen.findByText('Workout saved')).toBeInTheDocument()
 
     // Next session: the routine is suggested for Monday and loads last time's numbers
@@ -296,7 +303,7 @@ describe('App', () => {
     expect(screen.getByLabelText('Exercise 1 set 1 weight')).toHaveValue('80')
     expect(screen.getByLabelText('Exercise 2 distance')).toHaveValue('3')
     expect(screen.getByLabelText('Exercise 2 minutes')).toHaveValue('15')
-    await user.click(screen.getByRole('button', { name: 'Save workout' }))
+    await saveWorkoutNow(user)
     await user.click(tab('History'))
     expect(await screen.findAllByText('Push day', { selector: '.routine-tag' })).toHaveLength(2)
   })
@@ -394,7 +401,7 @@ describe('App', () => {
     await user.selectOptions(screen.getByLabelText('Exercise 2 equipment'), 'cable')
     await user.type(screen.getByLabelText('Exercise 2 set 1 reps'), '12')
     await user.type(screen.getByLabelText('Exercise 2 set 1 weight'), '10')
-    await user.click(screen.getByRole('button', { name: 'Save workout' }))
+    await saveWorkoutNow(user)
     expect(await screen.findByText('Workout saved')).toBeInTheDocument()
 
     await user.click(tab('History'))
@@ -419,7 +426,7 @@ describe('App', () => {
     await user.type(screen.getByLabelText('Exercise 1 set 1 reps'), '8')
     await user.click(screen.getByRole('button', { name: '+ Add set' }))
     await user.type(screen.getByLabelText('Exercise 1 set 2 weight'), '10')
-    await user.click(screen.getByRole('button', { name: 'Save workout' }))
+    await saveWorkoutNow(user)
     await user.click(await screen.findByRole('button', { name: 'History' }))
     expect(await screen.findByText('8 reps, 8 × +10 kg')).toBeInTheDocument()
   })
@@ -568,7 +575,7 @@ describe('App', () => {
       expect(restTimer()).toHaveTextContent('Rest 1:30')
       await user.click(screen.getByRole('button', { name: 'Skip' }))
       await user.type(screen.getByLabelText('Exercise 2 set 1 reps'), '12')
-      await user.click(screen.getByRole('button', { name: 'Save workout' }))
+      await saveWorkoutNow(user)
       expect(await screen.findByText('Workout saved')).toBeInTheDocument()
 
       // Next workout: Squat comes back with its 3:00 rest
@@ -595,7 +602,7 @@ describe('App', () => {
       await advance(20 * 60_000)
       expect(screen.getByRole('timer', { name: 'Workout time' })).toHaveTextContent('45:0')
 
-      await user.click(screen.getByRole('button', { name: 'Save workout' }))
+      await saveWorkoutNow(user)
       expect(await screen.findByText('Workout saved')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Start now' })).toBeInTheDocument()
       await user.click(tab('History'))
@@ -660,7 +667,7 @@ describe('App', () => {
 
     await user.click(screen.getByRole('button', { name: 'OK' }))
     expect(screen.queryByText(/Picked up your unsaved workout/)).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Save workout' }))
+    await saveWorkoutNow(user)
     expect(await screen.findByText('Workout saved')).toBeInTheDocument()
     expect(localStorage.getItem('fitness-tracker:draft')).toBeNull()
   })
@@ -1034,6 +1041,88 @@ describe('App', () => {
       render(<App />)
       await user.click(await screen.findByRole('button', { name: 'History' }))
       expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true')
+    })
+  })
+
+  describe('unticked sets when saving', () => {
+    const prompt = () => screen.queryByRole('dialog', { name: /ticked$/ })
+
+    async function logSession(user: User) {
+      await addExercise(user, 'Squat')
+      await user.type(screen.getByLabelText('Exercise 1 set 1 reps'), '5')
+      await user.type(screen.getByLabelText('Exercise 1 set 1 weight'), '100')
+      await user.click(screen.getByRole('button', { name: '+ Add set' }))
+      await user.click(screen.getByRole('button', { name: '+ Add set' }))
+      await user.click(screen.getByRole('button', { name: 'Exercise 1 set 1 done' }))
+      await user.click(screen.getByRole('button', { name: 'Skip' }))
+      await addExercise(user, 'Lateral Raise')
+      await user.type(screen.getByLabelText('Exercise 2 set 1 reps'), '12')
+      await user.type(screen.getByLabelText('Exercise 2 set 1 weight'), '10')
+      await addExercise(user, 'Run')
+      await user.type(screen.getByLabelText('Exercise 3 minutes'), '10')
+    }
+
+    it('lists unticked sets and can keep logging without saving', async () => {
+      const user = userEvent.setup()
+      render(<App />)
+      await logSession(user)
+      await user.click(screen.getByRole('button', { name: 'Save workout' }))
+      const d = within(prompt()!)
+      expect(d.getByRole('heading')).toHaveTextContent("3 sets aren't ticked")
+      expect(prompt()).toHaveTextContent('Squat · Barbell: sets 2, 3')
+      expect(prompt()).toHaveTextContent('Lateral Raise · Dumbbell: set 1')
+      expect(prompt()).not.toHaveTextContent('Run') // cardio has no ticks
+      await user.click(d.getByRole('button', { name: 'Keep logging' }))
+      expect(prompt()).not.toBeInTheDocument()
+      expect(screen.queryByText('Workout saved')).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Exercise 1 set 3 weight')).toHaveValue('100')
+    })
+
+    it('"Mark them done" saves every set', async () => {
+      const user = userEvent.setup()
+      render(<App />)
+      await logSession(user)
+      await user.click(screen.getByRole('button', { name: 'Save workout' }))
+      await user.click(within(prompt()!).getByRole('button', { name: 'Mark them done & save' }))
+      expect(await screen.findByText('Workout saved')).toBeInTheDocument()
+      await user.click(tab('History'))
+      await user.click(screen.getByRole('button', { name: 'List' }))
+      expect(await screen.findByText('5×100 kg, 5×100 kg, 5×100 kg')).toBeInTheDocument()
+      expect(screen.getByText('Lateral Raise · Dumbbell')).toBeInTheDocument()
+    })
+
+    it('"Discard them" saves only ticked sets and drops untouched exercises', async () => {
+      const user = userEvent.setup()
+      render(<App />)
+      await logSession(user)
+      await user.click(screen.getByRole('button', { name: 'Save workout' }))
+      await user.click(within(prompt()!).getByRole('button', { name: 'Discard them & save' }))
+      expect(await screen.findByText('Workout saved')).toBeInTheDocument()
+      await user.click(tab('History'))
+      await user.click(screen.getByRole('button', { name: 'List' }))
+      expect(await screen.findByText('5×100 kg')).toBeInTheDocument()
+      expect(screen.queryByText('Lateral Raise · Dumbbell')).not.toBeInTheDocument()
+      expect(screen.getByText('Run')).toBeInTheDocument()
+    })
+
+    it('does not ask when every set is ticked, or when editing an old workout', async () => {
+      await saveWorkout(workout('2026-01-01', [{ name: 'Row', sets: sets([10, 50]) }]))
+      const user = userEvent.setup()
+      render(<App />)
+      await addExercise(user, 'Squat')
+      await user.type(screen.getByLabelText('Exercise 1 set 1 reps'), '5')
+      await user.click(screen.getByRole('button', { name: 'Exercise 1 set 1 done' }))
+      await user.click(screen.getByRole('button', { name: 'Skip' }))
+      await user.click(screen.getByRole('button', { name: 'Save workout' }))
+      expect(prompt()).not.toBeInTheDocument()
+      expect(await screen.findByText('Workout saved')).toBeInTheDocument()
+
+      await user.click(tab('History'))
+      await user.click(screen.getByRole('button', { name: 'List' }))
+      await user.click(screen.getAllByRole('button', { name: 'Edit' })[1])
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      expect(prompt()).not.toBeInTheDocument()
+      expect(await screen.findByText('Workout updated')).toBeInTheDocument()
     })
   })
 })

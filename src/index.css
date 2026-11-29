@@ -209,3 +209,13 @@ button:disabled { opacity: 0.5; cursor: default; }
 .cal-legend { display: flex; align-items: center; justify-content: center; gap: 0.35rem; margin: 0.6rem 0 0; font-size: 0.85rem; }
 .cal-legend .dot.cardio { margin-left: 0.75rem; }
 .day-empty { text-align: center; }
+.sheet-backdrop { position: fixed; inset: 0; z-index: 15; background: rgb(0 0 0 / 0.45); display: flex; align-items: flex-end; justify-content: center; }
+.confirm-sheet {
+  width: 100%; max-width: 640px; background: var(--surface); color: var(--text); border-radius: 16px 16px 0 0;
+  padding: 1.1rem 1rem calc(1rem + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgb(0 0 0 / 0.2);
+}
+.confirm-sheet h3 { margin: 0 0 0.5rem; font-size: 1.15rem; }
+.unticked-list { margin: 0 0 0.5rem; padding-left: 1.1rem; }
+.unticked-list li { margin-bottom: 0.2rem; }
+.confirm-actions { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
+.confirm-actions button { min-height: 48px; width: 100%; }

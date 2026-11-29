@@ -1,7 +1,7 @@
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { newId, todayLocal } from '../lib/id'
 import { dedupeExercises, sortRoutines, weekdayOf } from '../lib/routines'
-import { EQUIPMENT, isEquipment } from '../lib/equipment'
+import { EQUIPMENT, exerciseLabel, isEquipment } from '../lib/equipment'
 import { catalogKey, equipmentOf, exerciseKey, isCardio, kindOf, lastEntryFor, type CatalogItem } from '../lib/stats'
 import type { Equipment, ExerciseEntry, ExerciseKind, Routine, RoutineExercise, RoutineInput, Units, Workout } from '../lib/types'
 import { formatPace, fromKg, fromKm, toKg, toKm } from '../lib/units'
@@ -265,8 +265,42 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
     return startedAt ? { durationSec: Math.round((Date.now() - startedAt) / 1000) } : {}
   }
 
+  /** Weights sets not ticked off, per exercise (only while logging live, where sets can be ticked). */
+  const untickedSets = () =>
+    !editing && onSetDone
+      ? exercises.flatMap((x) => {
+          if (x.kind !== 'strength') return []
+          const sets = x.sets.flatMap((s, i) => (s.done ? [] : [i + 1]))
+          return sets.length ? [{ key: x.key, label: exerciseLabel(x.name.trim() || 'Unnamed exercise', x.equipment), sets }] : []
+        })
+      : []
+  const [askUnticked, setAskUnticked] = useState(false)
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (untickedSets().length) {
+      setAskUnticked(true)
+      return
+    }
+    await saveWith(exercises)
+  }
+
+  /** Before saving: count unticked sets as done, or drop them (and any exercise left with no sets). */
+  const resolveUnticked = async (choice: 'done' | 'discard') => {
+    const list =
+      choice === 'done'
+        ? exercises.map((x) => (x.kind === 'strength' ? { ...x, sets: x.sets.map((s) => ({ ...s, done: true })) } : x))
+        : exercises.flatMap((x) => {
+            if (x.kind !== 'strength') return [x]
+            const sets = x.sets.filter((s) => s.done)
+            return sets.length ? [{ ...x, sets }] : []
+          })
+    setAskUnticked(false)
+    setExercises(list)
+    await saveWith(list)
+  }
+
+  const saveWith = async (list: ExerciseDraft[]) => {
     const workout: Workout = {
       id: editing?.id ?? newId(),
       createdAt: editing?.createdAt ?? new Date().toISOString(),
@@ -274,7 +308,7 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
       ...(notes.trim() ? { notes: notes.trim() } : {}),
       ...(routineName ? { routineName } : {}),
       ...durationField(),
-      exercises: exercises.map((d) => draftToEntry(d, units)),
+      exercises: list.map((d) => draftToEntry(d, units)),
     }
     const problems = validateWorkout(workout)
     setErrors(problems)
@@ -619,6 +653,62 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
           {saving ? 'Saving…' : editing ? 'Save changes' : 'Save workout'}
         </button>
       </div>
+
+      {askUnticked && (
+        <UntickedPrompt
+          items={untickedSets()}
+          onDone={() => void resolveUnticked('done')}
+          onDiscard={() => void resolveUnticked('discard')}
+          onCancel={() => setAskUnticked(false)}
+        />
+      )}
     </form>
+  )
+}
+
+interface UntickedProps {
+  items: { key: string; label: string; sets: number[] }[]
+  onDone: () => void
+  onDiscard: () => void
+  onCancel: () => void
+}
+
+/** Asks what to do with sets that weren't ticked off before saving. */
+function UntickedPrompt({ items, onDone, onDiscard, onCancel }: UntickedProps) {
+  const total = items.reduce((n, i) => n + i.sets.length, 0)
+  const titleId = useId()
+  return (
+    <div className="sheet-backdrop" onClick={onCancel}>
+      <div
+        className="confirm-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 id={titleId}>
+          {total} {total === 1 ? "set isn't" : "sets aren't"} ticked
+        </h3>
+        <ul className="unticked-list">
+          {items.map((i) => (
+            <li key={i.key}>
+              <strong>{i.label}</strong>: {i.sets.length === 1 ? 'set' : 'sets'} {i.sets.join(', ')}
+            </li>
+          ))}
+        </ul>
+        <p className="muted">Did you do them and forget to tick, or didn't get to them?</p>
+        <div className="confirm-actions">
+          <button type="button" className="primary" onClick={onDone}>
+            Mark them done &amp; save
+          </button>
+          <button type="button" className="danger" onClick={onDiscard}>
+            Discard them &amp; save
+          </button>
+          <button type="button" className="secondary" onClick={onCancel}>
+            Keep logging
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
