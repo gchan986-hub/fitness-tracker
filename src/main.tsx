@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import './index.css'
 import App from './App.tsx'
+import { installAudioUnlock } from './lib/rest'
 
 // Home Screen apps on iPhone are usually resumed rather than reopened, so also look for a new version whenever the
 // app comes back on screen (and every half hour while open). A found update reloads the app; the workout in progress
@@ -18,6 +19,8 @@ registerSW({
     setInterval(check, 30 * 60 * 1000)
   },
 })
+
+installAudioUnlock()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

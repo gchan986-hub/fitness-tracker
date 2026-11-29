@@ -70,7 +70,16 @@ export const saveRestState = (s: RestState | null) => write(STATE_KEY, s ? JSON.
 type AudioCtor = typeof AudioContext
 let audio: AudioContext | undefined
 
-/** Must run inside a tap: iPhone only allows sound from audio that was started by the user. */
+/** Test helper: forget the sound engine so a fresh fake can be used. */
+export function _resetAudioForTests(): void {
+  audio = undefined
+}
+
+/**
+ * Must run inside a tap: iPhone only allows sound from audio that was started by the user. Creates the sound engine
+ * if needed, restarts it if iPhone paused it (calls, Siri, switching apps report "suspended" or "interrupted"), and
+ * plays a silent blip, which older iPhones need before they allow later sounds.
+ */
 export function unlockAudio(): void {
   try {
     const AC = (window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioCtor }).webkitAudioContext) as
@@ -78,9 +87,23 @@ export function unlockAudio(): void {
       | undefined
     if (!AC) return
     audio ??= new AC()
-    if (audio.state === 'suspended') void audio.resume()
+    if (audio.state !== 'running') void audio.resume().catch(() => {})
+    const blip = audio.createBuffer?.(1, 1, 22050)
+    if (blip) {
+      const src = audio.createBufferSource()
+      src.buffer = blip
+      src.connect(audio.destination)
+      src.start(0)
+    }
   } catch {
     /* no sound available */
+  }
+}
+
+/** Re-arms sound on any tap, e.g. after the app reloaded itself for an update mid-workout. Call once at startup. */
+export function installAudioUnlock(): void {
+  for (const type of ['pointerdown', 'touchend', 'keydown']) {
+    document.addEventListener(type, unlockAudio, { capture: true, passive: true })
   }
 }
 
@@ -91,37 +114,53 @@ interface Tone {
   dur: number
 }
 
+interface ToneOptions {
+  level?: number
+  wave?: OscillatorType
+  /** Squeeze peaks so the brighter sounds are loud without distorting. */
+  compress?: boolean
+}
 
-
-/** Plays chime-like tones (quick attack, bell-style fade) through a compressor to keep them loud but clean. */
-function playTones(tones: Tone[], level = 1, wave: OscillatorType = 'triangle'): void {
-  if (!audio) return
-  if (audio.state === 'suspended') void audio.resume()
-  const t0 = audio.currentTime + 0.01
-  const out = audio.createDynamicsCompressor()
-  out.threshold.value = -12
-  out.ratio.value = 6
-  out.connect(audio.destination)
-  for (const tone of tones) {
-    const osc = audio.createOscillator()
-    const gain = audio.createGain()
-    osc.type = wave
-    osc.frequency.value = tone.freq
-    const start = t0 + tone.at
-    const end = start + tone.dur
-    gain.gain.setValueAtTime(0.0001, start)
-    gain.gain.exponentialRampToValueAtTime(level, start + 0.02)
-    gain.gain.exponentialRampToValueAtTime(level * 0.35, start + tone.dur * 0.45)
-    gain.gain.exponentialRampToValueAtTime(0.0001, end)
-    osc.connect(gain).connect(out)
-    osc.start(start)
-    osc.stop(end + 0.02)
+/**
+ * Plays chime-like tones (quick attack, bell-style fade). If iPhone has paused the sound engine, it is restarted
+ * first and the tones play once it's running (scheduling on a paused engine can silently drop them).
+ */
+function playTones(tones: Tone[], { level = 1, wave = 'triangle', compress = false }: ToneOptions = {}): void {
+  const ctx = audio
+  if (!ctx) return
+  const run = () => {
+    const t0 = ctx.currentTime + 0.02
+    let out: AudioNode = ctx.destination
+    if (compress) {
+      const c = ctx.createDynamicsCompressor()
+      c.threshold.value = -12
+      c.ratio.value = 6
+      c.connect(ctx.destination)
+      out = c
+    }
+    for (const tone of tones) {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = wave
+      osc.frequency.value = tone.freq
+      const start = t0 + tone.at
+      const end = start + tone.dur
+      gain.gain.setValueAtTime(0.0001, start)
+      gain.gain.exponentialRampToValueAtTime(level, start + 0.02)
+      gain.gain.exponentialRampToValueAtTime(level * 0.35, start + tone.dur * 0.45)
+      gain.gain.exponentialRampToValueAtTime(0.0001, end)
+      osc.connect(gain).connect(out)
+      osc.start(start)
+      osc.stop(end + 0.02)
+    }
   }
+  if (ctx.state === 'running') run()
+  else ctx.resume().then(run, () => {})
 }
 
 /**
  * "Rest over" sound, plus a vibration where supported.
- * Soft: a low, quiet sine ding-dong. Chime/Loud: a brighter rising triangle-wave chime.
+ * Soft: a gentle two-note ding-dong. Chime/Loud: a brighter rising three-note chime.
  */
 export function restOverAlert(sound: RestSound, vibrate = true): void {
   if (vibrate) {
@@ -134,20 +173,23 @@ export function restOverAlert(sound: RestSound, vibrate = true): void {
   if (sound === 'off') return
   try {
     if (sound === 'soft') {
+      // Mid-high triangle tones: mellow, but with enough overtones for a phone speaker to actually play them.
       playTones(
         [
-          { freq: 880, at: 0, dur: 0.6 },
-          { freq: 659, at: 0.3, dur: 0.9 },
+          { freq: 1175, at: 0, dur: 0.6 },
+          { freq: 880, at: 0.3, dur: 0.9 },
         ],
-        0.45,
-        'sine',
+        { level: 0.7 },
       )
     } else {
-      playTones([
-        { freq: 1319, at: 0, dur: 0.35 },
-        { freq: 1568, at: 0.22, dur: 0.35 },
-        { freq: 2093, at: 0.44, dur: 0.8 },
-      ])
+      playTones(
+        [
+          { freq: 1319, at: 0, dur: 0.35 },
+          { freq: 1568, at: 0.22, dur: 0.35 },
+          { freq: 2093, at: 0.44, dur: 0.8 },
+        ],
+        { compress: true },
+      )
     }
   } catch {
     /* no sound available */
@@ -158,8 +200,8 @@ export function restOverAlert(sound: RestSound, vibrate = true): void {
 export function countdownPip(sound: RestSound): void {
   if (sound === 'off') return
   try {
-    if (sound === 'soft') playTones([{ freq: 659, at: 0, dur: 0.12 }], 0.15, 'sine')
-    else playTones([{ freq: 1047, at: 0, dur: 0.15 }], sound === 'loud' ? 0.7 : 0.45)
+    if (sound === 'soft') playTones([{ freq: 880, at: 0, dur: 0.1 }], { level: 0.3 })
+    else playTones([{ freq: 1047, at: 0, dur: 0.15 }], { level: sound === 'loud' ? 0.7 : 0.45, compress: true })
   } catch {
     /* no sound available */
   }

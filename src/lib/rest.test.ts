@@ -1,5 +1,17 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_REST_SEC, readRestSec, readRestSound, readRestState, saveRestSec, saveRestSound, saveRestState } from './rest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  _resetAudioForTests,
+  DEFAULT_REST_SEC,
+  installAudioUnlock,
+  readRestSec,
+  readRestSound,
+  readRestState,
+  restOverAlert,
+  saveRestSec,
+  saveRestSound,
+  saveRestState,
+  unlockAudio,
+} from './rest'
 
 beforeEach(() => localStorage.clear())
 
@@ -26,5 +38,64 @@ describe('rest settings', () => {
     expect(readRestState(200_000)).toBeNull()
     saveRestState(null)
     expect(readRestState(50_000)).toBeNull()
+  })
+})
+
+describe('sound engine on iPhone', () => {
+  /** A fake engine that starts paused, like iPhone after a call or switching apps. */
+  function fakeEngine(initial: string) {
+    const played: number[] = []
+    let resumed = 0
+    class Fake {
+      state = initial
+      currentTime = 0
+      destination = {}
+      resume() {
+        resumed++
+        this.state = 'running'
+        return Promise.resolve()
+      }
+      createBuffer() {
+        return {}
+      }
+      createBufferSource() {
+        return { buffer: null, connect: () => {}, start: () => {} }
+      }
+      createDynamicsCompressor() {
+        return { threshold: { value: 0 }, ratio: { value: 0 }, connect: () => {} }
+      }
+      createGain() {
+        return { gain: { setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} }, connect: (n: unknown) => n }
+      }
+      createOscillator() {
+        const osc = { type: '', frequency: { value: 0 }, connect: (n: unknown) => n, stop: () => {}, start: () => played.push(osc.frequency.value) }
+        return osc
+      }
+    }
+    vi.stubGlobal('AudioContext', Fake)
+    return { played, resumes: () => resumed }
+  }
+
+  beforeEach(() => _resetAudioForTests())
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('restarts an "interrupted" engine and plays once it is running', async () => {
+    const e = fakeEngine('interrupted')
+    unlockAudio()
+    expect(e.resumes()).toBe(1)
+    restOverAlert('soft')
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(e.played).toEqual([1175, 880])
+  })
+
+  it('is silent until the first tap, then any tap arms it', () => {
+    const e = fakeEngine('running')
+    restOverAlert('soft')
+    expect(e.played).toEqual([])
+    installAudioUnlock()
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    restOverAlert('soft')
+    expect(e.played).toEqual([1175, 880])
   })
 })

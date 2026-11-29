@@ -790,6 +790,12 @@ describe('App', () => {
       resume() {
         return Promise.resolve()
       }
+      createBuffer() {
+        return {}
+      }
+      createBufferSource() {
+        return { buffer: null, connect: () => {}, start: () => {} }
+      }
       createDynamicsCompressor() {
         return { threshold: { value: 0 }, ratio: { value: 0 }, connect: () => {} }
       }
@@ -822,7 +828,7 @@ describe('App', () => {
       await user.click(screen.getByRole('button', { name: 'Exercise 1 set 1 done' }))
     }
 
-    it('plays a quiet ding-dong by default, once, after soft 3-2-1 pips', async () => {
+    it('plays a gentle ding-dong by default, once, after soft 3-2-1 pips', async () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       render(<App />)
       await startRest(user)
@@ -830,14 +836,14 @@ describe('App', () => {
       expect(tones).toEqual([])
       await advance(3_000) // 3, 2, 1
       expect(tones).toEqual([
-        { freq: 659, type: 'sine' },
-        { freq: 659, type: 'sine' },
-        { freq: 659, type: 'sine' },
+        { freq: 880, type: 'triangle' },
+        { freq: 880, type: 'triangle' },
+        { freq: 880, type: 'triangle' },
       ])
       await advance(1_000) // rest over
       expect(tones.slice(3)).toEqual([
-        { freq: 880, type: 'sine' },
-        { freq: 659, type: 'sine' },
+        { freq: 1175, type: 'triangle' },
+        { freq: 880, type: 'triangle' },
       ])
       await advance(15_000)
       expect(tones).toHaveLength(5) // no repeats
@@ -874,7 +880,7 @@ describe('App', () => {
       const select = screen.getByLabelText('Sound when rest is over')
       expect(select).toHaveValue('soft')
       await user.click(screen.getByRole('button', { name: 'Test sound' }))
-      expect(tones.map((t) => t.freq)).toEqual([880, 659])
+      expect(tones.map((t) => t.freq)).toEqual([1175, 880])
 
       tones = []
       await user.selectOptions(select, 'chime')
