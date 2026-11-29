@@ -187,3 +187,25 @@ button:disabled { opacity: 0.5; cursor: default; }
 .version { text-align: center; font-size: 0.8rem; margin-top: 1rem; }
 .sound-row .grow { flex: 1; min-width: 12rem; margin-bottom: 0.25rem; }
 .sound-row { align-items: flex-end; margin-bottom: 0.5rem; }
+:root { --weights: #16a34a; --cardio: #2563eb; }
+@media (prefers-color-scheme: dark) { :root { --weights: #4ade80; --cardio: #60a5fa; } }
+.view-switch { display: inline-grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.view-switch button { border: none; border-radius: 0; min-height: 38px; padding: 0.3rem 0.8rem; background: var(--surface); color: var(--muted); }
+.view-switch button[aria-pressed='true'] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.cal-head { display: flex; justify-content: space-between; align-items: center; }
+.cal-head h3 { margin: 0; }
+.cal-summary { text-align: center; margin: 0.15rem 0 0.6rem; font-size: 0.85rem; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.25rem; }
+.cal-dow { text-align: center; font-size: 0.75rem; color: var(--muted); padding-bottom: 0.15rem; }
+.cal-day { min-height: 48px; padding: 0.25rem 0 0.3rem; display: flex; flex-direction: column; align-items: center; justify-content: space-between; border: 1px solid transparent; border-radius: 8px; background: transparent; }
+.cal-day.trained { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.cal-day.today .cal-num { color: var(--accent); font-weight: 800; }
+.cal-day.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.cal-num { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.cal-dots { display: flex; gap: 3px; min-height: 8px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.dot.weights { background: var(--weights); }
+.dot.cardio { background: var(--cardio); }
+.cal-legend { display: flex; align-items: center; justify-content: center; gap: 0.35rem; margin: 0.6rem 0 0; font-size: 0.85rem; }
+.cal-legend .dot.cardio { margin-left: 0.75rem; }
+.day-empty { text-align: center; }

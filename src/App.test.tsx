@@ -5,11 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { _resetForTests, getProfile, listBodyWeights, listRoutines, saveBodyWeight, saveProfile, saveRoutine, saveWorkout } from './lib/db'
 import { cardio, sets, workout } from './test/fixtures'
+import { todayLocal } from './lib/id'
+import { shiftMonth } from './lib/calendar'
 
 beforeEach(async () => {
   await _resetForTests()
   globalThis.indexedDB = new IDBFactory()
   localStorage.clear()
+  localStorage.setItem('fitness-tracker:history-view', 'list') // most tests check the list; the calendar has its own
   vi.restoreAllMocks()
 })
 
@@ -967,5 +970,64 @@ describe('App', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  describe('history calendar', () => {
+    const today = todayLocal()
+    const month = today.slice(0, 7)
+    const day = (d: number) => `${month}-${String(d).padStart(2, '0')}`
+    const dayButton = (re: RegExp) => screen.getByRole('button', { name: re })
+
+    beforeEach(() => localStorage.removeItem('fitness-tracker:history-view'))
+
+    it('shows the month with green/blue dots and lists a tapped day', async () => {
+      await saveWorkout(workout(day(2), [{ name: 'Squat', sets: sets([5, 100]) }]))
+      await saveWorkout(workout(day(3), [cardio('Run', 1500, 5)]))
+      await saveWorkout(workout(day(5), [{ name: 'Bench Press', sets: sets([5, 80]) }, cardio('Bike', 600)]))
+      await saveWorkout(workout(`${shiftMonth(month, -1)}-15`, [cardio('Swim', 1800)]))
+      const user = userEvent.setup()
+      render(<App />)
+      await user.click(await screen.findByRole('button', { name: 'History' }))
+
+      // Calendar is the default view
+      expect(screen.getByRole('button', { name: 'Calendar' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByText('3 workouts · 2 with weights · 2 with cardio')).toBeInTheDocument()
+      const d2 = dayButton(new RegExp(`${Number(day(2).slice(8))}, \\d{4}: weights$`))
+      expect(d2.querySelector('.dot.weights')).not.toBeNull()
+      expect(d2.querySelector('.dot.cardio')).toBeNull()
+      const d3 = dayButton(/: cardio$/)
+      expect(d3.querySelector('.dot.cardio')).not.toBeNull()
+      const d5 = dayButton(/: weights and cardio$/)
+      expect(d5.querySelectorAll('.dot')).toHaveLength(2)
+
+      await user.click(d5)
+      expect(d5).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByText('Bench Press · Barbell')).toBeInTheDocument()
+      expect(screen.queryByText('Squat · Barbell')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+
+      // Previous month
+      await user.click(screen.getByRole('button', { name: 'Previous month' }))
+      expect(screen.getByText('1 workout · 0 with weights · 1 with cardio')).toBeInTheDocument()
+      await user.click(dayButton(/: cardio$/))
+      expect(screen.getByText('Swim')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Next month' }))
+      await user.click(screen.getByRole('button', { name: 'Next month' }))
+      expect(screen.getByText('No workouts this month')).toBeInTheDocument()
+    })
+
+    it('says when a tapped day has nothing, and remembers the chosen view', async () => {
+      await saveWorkout(workout('2020-01-01', [{ name: 'Row', sets: sets([10, 50]) }]))
+      const user = userEvent.setup()
+      const first = render(<App />)
+      await user.click(await screen.findByRole('button', { name: 'History' }))
+      expect(screen.getByText(/^Nothing logged on /)).toBeInTheDocument() // today is selected by default
+      await user.click(screen.getByRole('button', { name: 'List' }))
+      expect(screen.getByText('Row')).toBeInTheDocument()
+      first.unmount()
+      render(<App />)
+      await user.click(await screen.findByRole('button', { name: 'History' }))
+      expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true')
+    })
   })
 })

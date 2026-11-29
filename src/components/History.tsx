@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { formatDate } from '../lib/id'
+import { formatDate, todayLocal } from '../lib/id'
+import { CalendarView } from './CalendarView'
 import { routineExercisesFrom, weekdayOf } from '../lib/routines'
 import { formatSessionLength } from '../lib/session'
 import { exerciseLabel } from '../lib/equipment'
@@ -44,68 +45,120 @@ function summary(w: Workout, units: Units): string {
   return parts.join(' · ')
 }
 
+type View = 'calendar' | 'list'
+const VIEW_KEY = 'fitness-tracker:history-view'
+function readView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'calendar'
+  } catch {
+    return 'calendar'
+  }
+}
+
 export function History({ workouts, units, onEdit, onDelete, onSaveRoutine }: Props) {
   const [savingFrom, setSavingFrom] = useState<string>()
+  const today = todayLocal()
+  const [view, setViewState] = useState<View>(readView)
+  const [month, setMonth] = useState(today.slice(0, 7))
+  const [selected, setSelected] = useState<string | null>(today)
+  const setView = (v: View) => {
+    setViewState(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      /* preference just won't persist */
+    }
+  }
+  const card = (w: Workout) => (
+      <li key={w.id} className="card">
+        <div className="history-head">
+          <h3>
+            {formatDate(w.date)}
+            {w.routineName && <span className="tag routine-tag">{w.routineName}</span>}
+          </h3>
+          <span className="muted">{summary(w, units)}</span>
+        </div>
+        <ul className="history-exercises">
+          {w.exercises.map((ex, i) => (
+            <li key={i}>
+              <strong>{isCardio(ex) ? ex.name : exerciseLabel(ex.name, equipmentOf(ex))}</strong>{' '}
+              <span className="muted">{describe(ex, units)}</span>
+            </li>
+          ))}
+        </ul>
+        {w.notes && <p className="notes">{w.notes}</p>}
+        {savingFrom === w.id && (
+          <SaveRoutinePanel
+            exercises={routineExercisesFrom(w.exercises)}
+            defaultName={w.routineName ?? ''}
+            defaultDays={[weekdayOf(w.date)]}
+            onCancel={() => setSavingFrom(undefined)}
+            onSave={async (input) => {
+              const saved = await onSaveRoutine(input)
+              if (saved) setSavingFrom(undefined)
+              return saved
+            }}
+          />
+        )}
+        <div className="actions">
+          {savingFrom !== w.id && (
+            <button type="button" className="secondary push-left" onClick={() => setSavingFrom(w.id)}>
+              Save as routine
+            </button>
+          )}
+          <button type="button" className="secondary" onClick={() => onEdit(w)}>
+            Edit
+          </button>
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              if (confirm(`Delete the workout from ${formatDate(w.date)}?`)) onDelete(w)
+            }}
+          >
+            Delete
+          </button>
+        </div>
+      </li>
+  )
+
   if (workouts.length === 0) {
     return <p className="empty">No workouts yet. Log your first one on the Log tab.</p>
   }
+  const dayWorkouts = selected ? sortByDateDesc(workouts.filter((w) => w.date === selected)) : []
   return (
     <section>
-      <h2>History</h2>
-      <ul className="history">
-        {sortByDateDesc(workouts).map((w) => (
-          <li key={w.id} className="card">
-            <div className="history-head">
-              <h3>
-                {formatDate(w.date)}
-                {w.routineName && <span className="tag routine-tag">{w.routineName}</span>}
-              </h3>
-              <span className="muted">{summary(w, units)}</span>
-            </div>
-            <ul className="history-exercises">
-              {w.exercises.map((ex, i) => (
-                <li key={i}>
-                  <strong>{isCardio(ex) ? ex.name : exerciseLabel(ex.name, equipmentOf(ex))}</strong>{' '}
-                  <span className="muted">{describe(ex, units)}</span>
-                </li>
-              ))}
-            </ul>
-            {w.notes && <p className="notes">{w.notes}</p>}
-            {savingFrom === w.id && (
-              <SaveRoutinePanel
-                exercises={routineExercisesFrom(w.exercises)}
-                defaultName={w.routineName ?? ''}
-                defaultDays={[weekdayOf(w.date)]}
-                onCancel={() => setSavingFrom(undefined)}
-                onSave={async (input) => {
-                  const saved = await onSaveRoutine(input)
-                  if (saved) setSavingFrom(undefined)
-                  return saved
-                }}
-              />
-            )}
-            <div className="actions">
-              {savingFrom !== w.id && (
-                <button type="button" className="secondary push-left" onClick={() => setSavingFrom(w.id)}>
-                  Save as routine
-                </button>
-              )}
-              <button type="button" className="secondary" onClick={() => onEdit(w)}>
-                Edit
-              </button>
-              <button
-                type="button"
-                className="danger"
-                onClick={() => {
-                  if (confirm(`Delete the workout from ${formatDate(w.date)}?`)) onDelete(w)
-                }}
-              >
-                Delete
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <div className="section-head">
+        <h2>History</h2>
+        <div className="view-switch" role="group" aria-label="History view">
+          <button type="button" aria-pressed={view === 'calendar'} onClick={() => setView('calendar')}>
+            Calendar
+          </button>
+          <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>
+            List
+          </button>
+        </div>
+      </div>
+      {view === 'calendar' ? (
+        <>
+          <CalendarView
+            workouts={workouts}
+            month={month}
+            onMonthChange={setMonth}
+            selected={selected}
+            onSelect={setSelected}
+            today={today}
+          />
+          {selected &&
+            (dayWorkouts.length ? (
+              <ul className="history">{dayWorkouts.map(card)}</ul>
+            ) : (
+              <p className="muted day-empty">Nothing logged on {formatDate(selected)}.</p>
+            ))}
+        </>
+      ) : (
+        <ul className="history">{sortByDateDesc(workouts).map(card)}</ul>
+      )}
     </section>
   )
 }
