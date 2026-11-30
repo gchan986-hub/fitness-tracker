@@ -8,7 +8,16 @@ import { formatPace, fromKg, fromKm, toKg, toKm } from '../lib/units'
 import { validateWorkout } from '../lib/validate'
 import { ExercisePicker } from './ExercisePicker'
 import { SessionTimer } from './SessionTimer'
-import { readSessionStart, saveSessionStart } from '../lib/session'
+import {
+  NO_SESSION,
+  readSession,
+  resumeSession,
+  saveSession,
+  sessionElapsedSec,
+  startSession,
+  stopSession,
+  type SessionTime,
+} from '../lib/session'
 import { REST_OPTIONS } from '../lib/rest'
 import { clearDraft, readDraft, saveDraft } from '../lib/draft'
 import { formatDuration } from '../lib/units'
@@ -128,10 +137,12 @@ interface Props {
   onSetDone?: (restSec: number) => void
   /** Rest used for exercises without their own setting. */
   defaultRestSec?: number
+  /** "Record whole workout" mode: no ticking; ask for the workout time if the timer wasn't used. */
+  wholeWorkout?: boolean
   ref?: Ref<WorkoutFormHandle>
 }
 
-export function WorkoutForm({ units, history, catalog, routines, editing, onSave, onSaveRoutine, onCancel, onSetDone, defaultRestSec = 90, ref }: Props) {
+export function WorkoutForm({ units, history, catalog, routines, editing, onSave, onSaveRoutine, onCancel, onSetDone, defaultRestSec = 90, wholeWorkout = false, ref }: Props) {
   const listId = useId()
   // A new workout picks up where you left off if the app was closed mid-session.
   const [restored] = useState(() => (editing ? null : readDraft<ExerciseDraft>()))
@@ -158,15 +169,15 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
     setNotes('')
     setRoutineName('')
     setDate(todayLocal())
-    setStartedAt(null)
+    setSession(NO_SESSION)
     setShowRestored(false)
     clearDraft()
   }
   // New workout: live session timer. Editing: duration typed in minutes.
-  const [startedAt, setStartedAtState] = useState<number | null>(() => (editing ? null : readSessionStart()))
-  const setStartedAt = (at: number | null) => {
-    setStartedAtState(at)
-    saveSessionStart(at)
+  const [session, setSessionState] = useState<SessionTime>(() => (editing ? NO_SESSION : readSession()))
+  const setSession = (next: SessionTime) => {
+    setSessionState(next)
+    saveSession(next)
   }
   const [durationMin, setDurationMin] = useState(
     editing?.durationSec !== undefined ? String(Math.round(editing.durationSec / 60)) : '',
@@ -262,7 +273,7 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
 
   const durationField = (): { durationSec?: number } => {
     if (editing) return durationMin.trim() ? { durationSec: num(durationMin) * 60 } : {}
-    return startedAt ? { durationSec: Math.round((Date.now() - startedAt) / 1000) } : {}
+    return session.startedAt ? { durationSec: sessionElapsedSec(session) } : {}
   }
 
   /** Weights sets not ticked off, per exercise (only while logging live, where sets can be ticked). */
@@ -275,11 +286,16 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
         })
       : []
   const [askUnticked, setAskUnticked] = useState(false)
+  const [askTime, setAskTime] = useState(false)
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (untickedSets().length) {
       setAskUnticked(true)
+      return
+    }
+    if (wholeWorkout && !editing && session.startedAt === null && exercises.length > 0) {
+      setAskTime(true)
       return
     }
     await saveWith(exercises)
@@ -300,14 +316,21 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
     await saveWith(list)
   }
 
-  const saveWith = async (list: ExerciseDraft[]) => {
+  /** Saves after asking how long the workout was (blank = no time). */
+  const saveWithMinutes = async (minutes: string) => {
+    setAskTime(false)
+    await saveWith(exercises, minutes.trim() ? num(minutes) * 60 : null)
+  }
+
+  /** `durationSec`: null = no duration; undefined = from the workout timer (or the edit field). */
+  const saveWith = async (list: ExerciseDraft[], durationSec?: number | null) => {
     const workout: Workout = {
       id: editing?.id ?? newId(),
       createdAt: editing?.createdAt ?? new Date().toISOString(),
       date,
       ...(notes.trim() ? { notes: notes.trim() } : {}),
       ...(routineName ? { routineName } : {}),
-      ...durationField(),
+      ...(durationSec === undefined ? durationField() : durationSec === null ? {} : { durationSec }),
       exercises: list.map((d) => draftToEntry(d, units)),
     }
     const problems = validateWorkout(workout)
@@ -320,7 +343,7 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
         setExercises([])
         setNotes('')
         setRoutineName('')
-        setStartedAt(null)
+        setSession(NO_SESSION)
         setShowRestored(false)
         clearDraft()
         setSavingRoutine(false)
@@ -359,7 +382,14 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
           <input inputMode="numeric" value={durationMin} onChange={(e) => setDurationMin(e.target.value)} />
         </label>
       ) : (
-        <SessionTimer startedAt={startedAt} onStart={() => setStartedAt(Date.now())} onReset={() => setStartedAt(null)} />
+        <SessionTimer
+          session={session}
+          prominent={wholeWorkout}
+          onStart={() => setSession(startSession())}
+          onStop={() => setSession(stopSession(session))}
+          onResume={() => setSession(resumeSession(session))}
+          onReset={() => setSession(NO_SESSION)}
+        />
       )}
 
       {!editing && routines.length > 0 && (
@@ -562,7 +592,7 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
                           onClick={() => {
                             updateSet(ex.key, s.key, { done: !s.done })
                             if (s.done) return
-                            if (startedAt === null) setStartedAt(Date.now())
+                            if (session.startedAt === null) setSession(startSession())
                             onSetDone(ex.restSec ?? defaultRestSec)
                           }}
                         >
@@ -654,6 +684,7 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
         </button>
       </div>
 
+      {askTime && <MissingTimePrompt onSave={(m) => void saveWithMinutes(m)} onCancel={() => setAskTime(false)} />}
       {askUnticked && (
         <UntickedPrompt
           items={untickedSets()}
@@ -703,6 +734,32 @@ function UntickedPrompt({ items, onDone, onDiscard, onCancel }: UntickedProps) {
           </button>
           <button type="button" className="danger" onClick={onDiscard}>
             Discard them &amp; save
+          </button>
+          <button type="button" className="secondary" onClick={onCancel}>
+            Keep logging
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** "Record whole workout" mode, saving without having used the timer: ask how long it was. */
+function MissingTimePrompt({ onSave, onCancel }: { onSave: (minutes: string) => void; onCancel: () => void }) {
+  const [minutes, setMinutes] = useState('')
+  const titleId = useId()
+  return (
+    <div className="sheet-backdrop" onClick={onCancel}>
+      <div className="confirm-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
+        <h3 id={titleId}>No workout time recorded</h3>
+        <p className="muted">You didn't start the workout timer. How long was your workout? Leave it blank to save without a time.</p>
+        <label className="field">
+          Minutes
+          <input inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+        </label>
+        <div className="confirm-actions">
+          <button type="button" className="primary" onClick={() => onSave(minutes)}>
+            Save workout
           </button>
           <button type="button" className="secondary" onClick={onCancel}>
             Keep logging

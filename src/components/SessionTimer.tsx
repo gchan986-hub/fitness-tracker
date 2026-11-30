@@ -1,47 +1,64 @@
 import { useEffect, useState } from 'react'
+import { sessionElapsedSec, type SessionTime } from '../lib/session'
 import { formatDuration } from '../lib/units'
 
 interface Props {
-  startedAt: number | null
+  session: SessionTime
+  /** "Record whole workout" mode: nothing starts the timer automatically, so make Start stand out. */
+  prominent?: boolean
   onStart: () => void
+  onStop: () => void
+  onResume: () => void
   onReset: () => void
 }
 
 /** Elapsed time for the whole workout, shown at the top of the Log screen. */
-export function SessionTimer({ startedAt, onStart, onReset }: Props) {
+export function SessionTimer({ session, prominent, onStart, onStop, onResume, onReset }: Props) {
   const [now, setNow] = useState(() => Date.now())
+  const running = session.startedAt !== null && session.stoppedAt === null
   useEffect(() => {
-    if (startedAt === null) return
+    if (!running) return
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
-  }, [startedAt])
+  }, [running])
 
-  if (startedAt === null) {
+  if (session.startedAt === null) {
     return (
-      <div className="session-timer idle">
-        <span className="muted">Workout timer starts when you tick your first set.</span>
-        <button type="button" className="secondary" onClick={onStart}>
-          Start now
+      <div className={prominent ? 'session-timer idle prominent' : 'session-timer idle'}>
+        <span className="muted">
+          {prominent ? 'Tap Start when you begin your workout.' : 'Workout timer starts when you tick your first set.'}
+        </span>
+        <button type="button" className={prominent ? 'primary' : 'secondary'} onClick={onStart}>
+          {prominent ? 'Start workout' : 'Start now'}
         </button>
       </div>
     )
   }
-  const elapsed = Math.max(0, Math.floor((Math.max(now, startedAt) - startedAt) / 1000))
+  const stopped = session.stoppedAt !== null
+  const reset = () => {
+    if (confirm('Reset the workout timer?')) onReset()
+  }
   return (
-    <div className="session-timer" role="timer" aria-label="Workout time">
+    <div className={stopped ? 'session-timer stopped' : 'session-timer'} role="timer" aria-label="Workout time">
       <span>
         <span className="muted">Workout time </span>
-        <strong>{formatDuration(elapsed)}</strong>
+        <strong>{formatDuration(sessionElapsedSec(session, Math.max(now, session.startedAt)))}</strong>
+        {stopped && <span className="muted"> · stopped</span>}
       </span>
-      <button
-        type="button"
-        className="secondary"
-        onClick={() => {
-          if (confirm('Reset the workout timer?')) onReset()
-        }}
-      >
-        Reset
-      </button>
+      <span className="session-actions">
+        {stopped ? (
+          <button type="button" className="secondary" onClick={onResume}>
+            Resume
+          </button>
+        ) : (
+          <button type="button" className="secondary" onClick={onStop}>
+            Stop
+          </button>
+        )}
+        <button type="button" className="secondary" onClick={reset}>
+          Reset
+        </button>
+      </span>
     </div>
   )
 }

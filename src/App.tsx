@@ -60,6 +60,17 @@ function readUnits(): Units {
   }
 }
 
+/** "tick": tick each set (starts the rest timer). "whole": enter the whole workout, no ticking. */
+export type LogStyle = 'tick' | 'whole'
+const LOG_STYLE_KEY = 'fitness-tracker:log-style'
+function readLogStyle(): LogStyle {
+  try {
+    return localStorage.getItem(LOG_STYLE_KEY) === 'whole' ? 'whole' : 'tick'
+  } catch {
+    return 'tick'
+  }
+}
+
 const loadAll = () => Promise.all([listWorkouts(), listRoutines(), getProfile(), listBodyWeights()])
 
 export default function App() {
@@ -77,6 +88,15 @@ export default function App() {
   const [restSound, setRestSound] = useState(readRestSound)
   const [restFlash, setRestFlash] = useState(readRestFlash)
   const [weeklyGoal, setWeeklyGoal] = useState(readWeeklyGoal)
+  const [logStyle, setLogStyle] = useState<LogStyle>(readLogStyle)
+  const changeLogStyle = (s: LogStyle) => {
+    setLogStyle(s)
+    try {
+      localStorage.setItem(LOG_STYLE_KEY, s)
+    } catch {
+      /* preference just won't persist */
+    }
+  }
   const changeWeeklyGoal = (n: number) => {
     setWeeklyGoal(n)
     saveWeeklyGoal(n)
@@ -225,8 +245,9 @@ export default function App() {
                 routines={routines}
                 onSave={saveNew}
                 onSaveRoutine={saveRoutineInput}
-                onSetDone={startRest}
+                onSetDone={logStyle === 'tick' ? startRest : undefined}
                 defaultRestSec={restSec}
+                wholeWorkout={logStyle === 'whole'}
               />
             </div>
             {tab === 'log' && editing && (
@@ -318,6 +339,8 @@ export default function App() {
                   saveRestSound(sound)
                   if (sound !== 'off') unlockAudio()
                 }}
+                logStyle={logStyle}
+                onLogStyleChange={changeLogStyle}
                 restFlash={restFlash}
                 onRestFlashChange={(on) => {
                   setRestFlash(on)

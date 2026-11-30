@@ -3,6 +3,7 @@ import { clearProfile, clearRoutines, clearWorkouts, exportBackup, importBackup 
 import { todayLocal } from '../lib/id'
 import { REST_OPTIONS, REST_SOUNDS, testRestAlert, type RestSound } from '../lib/rest'
 import { formatDuration } from '../lib/units'
+import type { LogStyle } from '../App'
 import type { BodyWeight, Profile, Units } from '../lib/types'
 import { ProfileCard } from './ProfileCard'
 import { RestFlash } from './RestFlash'
@@ -19,6 +20,8 @@ interface Props {
   onRestSecChange: (sec: number) => void
   restSound: RestSound
   onRestSoundChange: (sound: RestSound) => void
+  logStyle: LogStyle
+  onLogStyleChange: (s: LogStyle) => void
   restFlash: boolean
   onRestFlashChange: (on: boolean) => void
   profile?: Profile
@@ -40,6 +43,8 @@ export function Settings({
   onRestSecChange,
   restSound,
   onRestSoundChange,
+  logStyle,
+  onLogStyleChange,
   restFlash,
   onRestFlashChange,
   profile,
@@ -136,6 +141,23 @@ export function Settings({
             {u}
           </label>
         ))}
+      </fieldset>
+      <fieldset className="card">
+        <legend>Logging style</legend>
+        <label className="radio block">
+          <input type="radio" name="log-style" checked={logStyle === 'tick'} onChange={() => onLogStyleChange('tick')} />{' '}
+          <span>
+            <strong>Tick each set</strong>
+            <span className="muted"> – tap ✓ after each set to start the rest timer</span>
+          </span>
+        </label>
+        <label className="radio block">
+          <input type="radio" name="log-style" checked={logStyle === 'whole'} onChange={() => onLogStyleChange('whole')} />{' '}
+          <span>
+            <strong>Record whole workout</strong>
+            <span className="muted"> – no ticking; start and stop the workout timer yourself</span>
+          </span>
+        </label>
       </fieldset>
       <fieldset className="card">
         <legend>Rest timer</legend>

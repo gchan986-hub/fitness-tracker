@@ -1185,4 +1185,92 @@ describe('App', () => {
       expect(within(screen.getByRole('region', { name: 'Weekly summary' })).getByText('Train 3 days this week to start a streak.')).toBeInTheDocument()
     })
   })
+
+  describe('logging style and workout timer stop', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    })
+    afterEach(() => vi.useRealTimers())
+    const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+    const workoutTime = () => screen.getByRole('timer', { name: 'Workout time' })
+    const listHistory = async (user: User) => {
+      await user.click(tab('History'))
+      await user.click(screen.getByRole('button', { name: 'List' }))
+    }
+
+    it('Stop freezes the workout time and Resume carries on', async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      render(<App />)
+      await user.click(await screen.findByRole('button', { name: 'Start now' }))
+      await advance(40 * 60_000)
+      await user.click(screen.getByRole('button', { name: 'Stop' }))
+      expect(workoutTime()).toHaveTextContent('40:00 · stopped')
+      await advance(10 * 60_000)
+      expect(workoutTime()).toHaveTextContent('40:00')
+      await user.click(screen.getByRole('button', { name: 'Resume' }))
+      await advance(5 * 60_000)
+      expect(workoutTime()).toHaveTextContent('45:00')
+      await user.click(screen.getByRole('button', { name: 'Stop' }))
+      await advance(20 * 60_000) // tidying up entries afterwards
+      await addExercise(user, 'Squat')
+      await user.type(screen.getByLabelText('Exercise 1 set 1 reps'), '5')
+      await saveWorkoutNow(user)
+      await listHistory(user)
+      expect(await screen.findByText('45 min', { selector: '.history-head span' })).toBeInTheDocument()
+    })
+
+    it('"Record whole workout" has no ticks and saves every set without asking', async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      render(<App />)
+      await user.click(await screen.findByRole('button', { name: 'Settings' }))
+      await user.click(screen.getByRole('radio', { name: /Record whole workout/ }))
+      expect(localStorage.getItem('fitness-tracker:log-style')).toBe('whole')
+      await user.click(tab('Log'))
+      await user.click(screen.getByRole('button', { name: 'Start workout' }))
+      await addExercise(user, 'Squat')
+      expect(screen.queryByRole('button', { name: /done$/ })).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Exercise 1 rest')).not.toBeInTheDocument()
+      await user.type(screen.getByLabelText('Exercise 1 set 1 reps'), '5')
+      await user.type(screen.getByLabelText('Exercise 1 set 1 weight'), '100')
+      await user.click(screen.getByRole('button', { name: '+ Add set' }))
+      await advance(50 * 60_000)
+      await user.click(screen.getByRole('button', { name: 'Stop' }))
+      await user.click(screen.getByRole('button', { name: 'Save workout' }))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(await screen.findByText('Workout saved')).toBeInTheDocument()
+      await listHistory(user)
+      expect(await screen.findByText('50 min · 1000 kg volume')).toBeInTheDocument()
+      expect(screen.getByText('5×100 kg, 5×100 kg')).toBeInTheDocument()
+    })
+
+    it('asks how long the workout was if the timer was never started', async () => {
+      localStorage.setItem('fitness-tracker:log-style', 'whole')
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      render(<App />)
+      await addExercise(user, 'Squat')
+      await user.type(screen.getByLabelText('Exercise 1 set 1 reps'), '5')
+      await user.click(screen.getByRole('button', { name: 'Save workout' }))
+      const prompt = within(screen.getByRole('dialog', { name: 'No workout time recorded' }))
+      await user.click(prompt.getByRole('button', { name: 'Keep logging' }))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Save workout' }))
+      const again = within(screen.getByRole('dialog', { name: 'No workout time recorded' }))
+      await user.type(again.getByLabelText('Minutes'), '55')
+      await user.click(again.getByRole('button', { name: 'Save workout' }))
+      expect(await screen.findByText('Workout saved')).toBeInTheDocument()
+
+      // Blank minutes saves without a time
+      await addExercise(user, 'Squat')
+      await user.type(screen.getByLabelText('Exercise 1 set 1 reps'), '3')
+      await user.click(screen.getByRole('button', { name: 'Save workout' }))
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save workout' }))
+      expect(await screen.findByText('Workout saved')).toBeInTheDocument()
+
+      await listHistory(user)
+      const summaries = [...document.querySelectorAll('.history-head span')].map((e) => e.textContent)
+      expect(summaries).toContain('55 min') // 5 reps at 0 kg: no volume to show
+      expect(summaries).toContain('') // the one saved without a time
+    })
+  })
 })

@@ -238,3 +238,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .weekly-goal { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.75rem; font-size: 0.9rem; color: var(--muted); }
 .weekly-goal select { width: auto; color: var(--text); }
 .streak-line { display: block; width: 100%; text-align: left; margin: 0 0 0.25rem; padding: 0.55rem 0.85rem; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); font-size: 0.95rem; }
+.session-actions { display: flex; gap: 0.4rem; flex: none; }
+.session-timer.stopped strong { color: var(--muted); }
+.session-timer.prominent { border-color: var(--accent); }
+.radio.block { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0.35rem 0; }
+.radio.block input { margin-top: 0.3rem; }
