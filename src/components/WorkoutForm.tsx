@@ -19,6 +19,7 @@ import {
   type SessionTime,
 } from '../lib/session'
 import { REST_OPTIONS } from '../lib/rest'
+import { applyPlannedIncrease, formatIncrease, INCREMENTS } from '../lib/progression'
 import { clearDraft, readDraft, saveDraft } from '../lib/draft'
 import { formatDuration } from '../lib/units'
 import { SaveRoutinePanel } from './SaveRoutinePanel'
@@ -40,6 +41,10 @@ interface ExerciseDraft {
   restSec?: number
   /** True once you've typed numbers in this card; until then it may be re-filled from history. */
   edited?: boolean
+  /** Weights only: planned increase for next session (kg). */
+  nextIncKg?: number
+  /** Weights only, not saved: increase applied when pre-filling from last time's plan (kg). */
+  bumpedKg?: number
   sets: SetDraft[]
   distance: string
   minutes: string
@@ -74,6 +79,7 @@ function entryToDraft(ex: ExerciseEntry, units: Units): ExerciseDraft {
     ...base,
     equipment: equipmentOf(ex),
     ...(ex.restSec ? { restSec: ex.restSec } : {}),
+    ...(ex.nextIncreaseKg ? { nextIncKg: ex.nextIncreaseKg } : {}),
     sets: ex.sets.map((s) => ({ key: newId(), reps: String(s.reps), weight: round(fromKg(s.weightKg, units.weight)) })),
   }
 }
@@ -108,11 +114,19 @@ function draftToEntry(d: ExerciseDraft, units: Units): ExerciseEntry {
     name,
     ...(d.equipment ? { equipment: d.equipment } : {}),
     ...(d.restSec ? { restSec: d.restSec } : {}),
+    ...(d.nextIncKg ? { nextIncreaseKg: d.nextIncKg } : {}),
     sets: d.sets.map((s) => ({
       reps: num(s.reps),
       weightKg: s.weight.trim() === '' ? 0 : toKg(num(s.weight), units.weight),
     })),
   }
+}
+
+/** A card pre-filled from last session, with last time's planned increase applied (and the plan used up). */
+function fromLastTime(last: ExerciseEntry, units: Units): ExerciseDraft {
+  if (isCardio(last) || !last.nextIncreaseKg) return entryToDraft(last, units)
+  const { entry, bumpKg } = applyPlannedIncrease(last)
+  return { ...entryToDraft(entry, units), bumpedKg: bumpKg }
 }
 
 /** No numbers typed by you (numbers filled in from last time don't count). */
@@ -190,15 +204,20 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
   const draftFor = (rx: RoutineExercise): ExerciseDraft => {
     const equipment = rx.kind === 'strength' ? rx.equipment : undefined
     const last = lastEntryFor(history, rx.name, equipment)
-    if (last && kindOf(last) === rx.kind) return { ...entryToDraft(last, units), name: rx.name, equipment }
+    if (last && kindOf(last) === rx.kind) return { ...fromLastTime(last, units), name: rx.name, equipment }
     return { ...blankExercise(rx.kind), name: rx.name, equipment }
   }
 
   /** Changing equipment on a card with no numbers yet fills in what you last did on that equipment. */
   const changeEquipment = (ex: ExerciseDraft, equipment: Equipment | undefined) => {
-    const last = isUntouched(ex) && ex.name.trim() && equipment ? lastEntryFor(history, ex.name, equipment) : undefined
+    if (!isUntouched(ex)) return updateExercise(ex.key, (e) => ({ ...e, equipment }))
+    // Numbers you haven't typed yourself came from the old equipment: swap in this equipment's last numbers,
+    // or start blank if you've never done it on this equipment.
+    const last = ex.name.trim() && equipment ? lastEntryFor(history, ex.name, equipment) : undefined
     updateExercise(ex.key, (e) =>
-      last && !isCardio(last) ? { ...entryToDraft(last, units), key: e.key, name: e.name, equipment } : { ...e, equipment },
+      last && !isCardio(last)
+        ? { ...fromLastTime(last, units), key: e.key, name: e.name, equipment, restSec: e.restSec }
+        : { ...e, equipment, bumpedKg: undefined, sets: [{ ...blankSet(), key: e.sets[0]?.key ?? newId() }] },
     )
   }
 
@@ -234,6 +253,26 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
   const updateExercise = (key: string, fn: (e: ExerciseDraft) => ExerciseDraft) =>
     setExercises((xs) => xs.map((x) => (x.key === key ? fn(x) : x)))
 
+  /** Steps offered in the user's unit, plus the current plan if it isn't one of them (e.g. after switching units). */
+  const incrementOptions = (currentKg?: number) => {
+    const steps = INCREMENTS[units.weight]
+    const current = currentKg ? Math.round(fromKg(currentKg, units.weight) * 100) / 100 : undefined
+    return current && !steps.includes(current) ? [...steps, current].sort((a, b) => a - b) : steps
+  }
+
+  /** Takes the planned increase back off the pre-filled weights. */
+  const undoBump = (exKey: string) =>
+    updateExercise(exKey, (x) => {
+      const step = fromKg(x.bumpedKg ?? 0, units.weight)
+      return {
+        ...x,
+        bumpedKg: undefined,
+        sets: x.sets.map((s) =>
+          s.weight.trim() === '' || Number.isNaN(num(s.weight)) ? s : { ...s, weight: round(num(s.weight) - step) },
+        ),
+      }
+    })
+
   const updateSet = (exKey: string, setKey: string, patch: Partial<SetDraft>) =>
     updateExercise(exKey, (x) => ({
       ...x,
@@ -258,7 +297,7 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
     const el = nextFocus instanceof HTMLElement ? nextFocus : null
     const field = el?.closest('[data-exercise]')?.getAttribute('data-exercise') === ex.key ? el?.dataset.field : undefined
     updateExercise(ex.key, (e) => {
-      const next: ExerciseDraft = { ...entryToDraft(last, units), key: e.key, name: e.name }
+      const next: ExerciseDraft = { ...fromLastTime(last, units), key: e.key, name: e.name }
       next.sets = next.sets.map((s, i) => ({ ...s, key: e.sets[i]?.key ?? s.key }))
       if (field === 'distance' || field === 'minutes' || field === 'seconds') next[field] = e[field]
       const m = field?.match(/^(reps|weight):(\d+)$/)
@@ -602,18 +641,48 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
                     </div>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() =>
-                    updateExercise(ex.key, (x) => {
-                      const last = x.sets[x.sets.length - 1]
-                      return { ...x, sets: [...x.sets, { ...blankSet(), reps: last?.reps ?? '', weight: last?.weight ?? '' }] }
-                    })
-                  }
-                >
-                  + Add set
-                </button>
+                {ex.bumpedKg ? (
+                  <p className="bump-note">
+                    <span>↑ {formatIncrease(ex.bumpedKg, units.weight)} from last time, as planned</span>
+                    <button type="button" className="link-btn" onClick={() => undoBump(ex.key)}>
+                      Undo
+                    </button>
+                  </p>
+                ) : null}
+                <div className="set-footer">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() =>
+                      updateExercise(ex.key, (x) => {
+                        const last = x.sets[x.sets.length - 1]
+                        return { ...x, sets: [...x.sets, { ...blankSet(), reps: last?.reps ?? '', weight: last?.weight ?? '' }] }
+                      })
+                    }
+                  >
+                    + Add set
+                  </button>
+                  <label className="next-session">
+                    <span>Next session</span>
+                    <select
+                      aria-label={`Exercise ${n} next session`}
+                      value={ex.nextIncKg ? String(Math.round(fromKg(ex.nextIncKg, units.weight) * 100) / 100) : ''}
+                      onChange={(e) =>
+                        updateExercise(ex.key, (x) => ({
+                          ...x,
+                          nextIncKg: e.target.value ? toKg(Number(e.target.value), units.weight) : undefined,
+                        }))
+                      }
+                    >
+                      <option value="">Same weight</option>
+                      {incrementOptions(ex.nextIncKg).map((v) => (
+                        <option key={v} value={String(v)}>
+                          +{v} {units.weight}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
               </>
             )}
           </fieldset>

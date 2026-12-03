@@ -1273,4 +1273,122 @@ describe('App', () => {
       expect(summaries).toContain('') // the one saved without a time
     })
   })
+
+  describe('next session weight increase', () => {
+    async function squatSession(user: User, weight = '100') {
+      await addExercise(user, 'Squat')
+      await user.type(screen.getByLabelText('Exercise 1 set 1 reps'), '5')
+      await user.type(screen.getByLabelText('Exercise 1 set 1 weight'), weight)
+      await user.click(screen.getByRole('button', { name: '+ Add set' }))
+    }
+
+    it('raises the weights next time by the planned amount, once', async () => {
+      const user = userEvent.setup()
+      render(<App />)
+      await squatSession(user)
+      const next = screen.getByLabelText('Exercise 1 next session')
+      expect(next).toHaveDisplayValue('Same weight')
+      expect([...next.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+        'Same weight',
+        '+1 kg',
+        '+2.5 kg',
+        '+5 kg',
+        '+10 kg',
+      ])
+      await user.selectOptions(next, '+2.5 kg')
+      await saveWorkoutNow(user)
+
+      // History shows the plan
+      await user.click(tab('History'))
+      await user.click(screen.getByRole('button', { name: 'List' }))
+      expect(await screen.findByText('Next: +2.5 kg')).toBeInTheDocument()
+
+      // Next session: weights already raised, plan back to "Same weight"
+      await user.click(tab('Log'))
+      await addExercise(user, 'Squat')
+      expect(screen.getByLabelText('Exercise 1 set 1 weight')).toHaveValue('102.5')
+      expect(screen.getByLabelText('Exercise 1 set 2 weight')).toHaveValue('102.5')
+      expect(screen.getByText('↑ +2.5 kg from last time, as planned')).toBeInTheDocument()
+      expect(screen.getByLabelText('Exercise 1 next session')).toHaveDisplayValue('Same weight')
+      await saveWorkoutNow(user)
+
+      // The session after that stays at the new weight
+      await addExercise(user, 'Squat')
+      expect(screen.getByLabelText('Exercise 1 set 1 weight')).toHaveValue('102.5')
+      expect(screen.queryByText(/as planned/)).not.toBeInTheDocument()
+    })
+
+    it('can undo the increase on the day', async () => {
+      await saveWorkout(workout('2026-01-01', [{ name: 'Squat', nextIncreaseKg: 5, sets: sets([5, 100], [5, 95]) }]))
+      const user = userEvent.setup()
+      render(<App />)
+      await addExercise(user, 'Squat')
+      expect(screen.getByLabelText('Exercise 1 set 1 weight')).toHaveValue('105')
+      await user.click(screen.getByRole('button', { name: 'Undo' }))
+      expect(screen.getByLabelText('Exercise 1 set 1 weight')).toHaveValue('100')
+      expect(screen.getByLabelText('Exercise 1 set 2 weight')).toHaveValue('95')
+      expect(screen.queryByText(/as planned/)).not.toBeInTheDocument()
+    })
+
+    it('works in pounds and through routines, and is kept per equipment', async () => {
+      localStorage.setItem('fitness-tracker:unit', 'lb')
+      await saveWorkout(workout('2026-01-01', [{ name: 'Bench Press', equipment: 'dumbbell', sets: sets([10, 30]) }]))
+      await saveRoutine({
+        id: 'r1',
+        name: 'Push',
+        days: [],
+        exercises: [{ name: 'Bench Press', kind: 'strength', equipment: 'barbell' }],
+        createdAt: 'x',
+        updatedAt: 'x',
+      })
+      const user = userEvent.setup()
+      render(<App />)
+      await addExercise(user, 'Bench Press')
+      await user.selectOptions(screen.getByLabelText('Exercise 1 equipment'), 'barbell')
+      await user.type(screen.getByLabelText('Exercise 1 set 1 reps'), '5')
+      await user.type(screen.getByLabelText('Exercise 1 set 1 weight'), '185')
+      expect([...screen.getByLabelText('Exercise 1 next session').querySelectorAll('option')].map((o) => o.textContent)).toContain('+5 lb')
+      await user.selectOptions(screen.getByLabelText('Exercise 1 next session'), '+5 lb')
+      await saveWorkoutNow(user)
+
+      await user.click(screen.getByRole('button', { name: 'Push' }))
+      expect(screen.getByLabelText('Exercise 1 set 1 weight')).toHaveValue('190')
+      expect(screen.getByText('↑ +5 lb from last time, as planned')).toBeInTheDocument()
+
+      // Dumbbell bench has its own numbers and no plan
+      await addExercise(user, 'Bench Press')
+      await user.selectOptions(screen.getByLabelText('Exercise 2 equipment'), 'dumbbell')
+      expect(screen.getByLabelText('Exercise 2 set 1 weight')).toHaveValue('66.1') // 30 kg, no plan
+    })
+
+    it('can be set or changed when editing a past workout', async () => {
+      await saveWorkout(workout('2026-01-01', [{ name: 'Row', sets: sets([10, 50]) }]))
+      const user = userEvent.setup()
+      render(<App />)
+      await user.click(await screen.findByRole('button', { name: 'History' }))
+      await user.click(screen.getByRole('button', { name: 'Edit' }))
+      const form = within(screen.getByRole('form', { name: 'Edit workout' }))
+      await user.selectOptions(form.getByLabelText('Exercise 1 next session'), '+5 kg')
+      await user.click(form.getByRole('button', { name: 'Save changes' }))
+      expect(await screen.findByText('Next: +5 kg')).toBeInTheDocument()
+      await user.click(tab('Log'))
+      await addExercise(user, 'Row')
+      expect(screen.getByLabelText('Exercise 1 set 1 weight')).toHaveValue('55')
+    })
+  })
+
+  it('starts blank when switching to equipment never used for that exercise', async () => {
+    await saveWorkout(workout('2026-01-01', [{ name: 'Bench Press', equipment: 'dumbbell', sets: sets([10, 30], [10, 30]) }]))
+    const user = userEvent.setup()
+    render(<App />)
+    await addExercise(user, 'Bench Press')
+    expect(screen.getByLabelText('Exercise 1 set 2 weight')).toHaveValue('30')
+    await user.selectOptions(screen.getByLabelText('Exercise 1 equipment'), 'barbell')
+    expect(screen.getByLabelText('Exercise 1 set 1 weight')).toHaveValue('')
+    expect(screen.getByLabelText('Exercise 1 set 1 reps')).toHaveValue('')
+    expect(screen.queryByLabelText('Exercise 1 set 2 weight')).not.toBeInTheDocument()
+    // and back again brings the dumbbell numbers back
+    await user.selectOptions(screen.getByLabelText('Exercise 1 equipment'), 'dumbbell')
+    expect(screen.getByLabelText('Exercise 1 set 2 weight')).toHaveValue('30')
+  })
 })

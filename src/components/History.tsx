@@ -8,6 +8,7 @@ import { exerciseLabel } from '../lib/equipment'
 import { equipmentOf, isCardio, sortByDateDesc, workoutDistanceKm, workoutVolume } from '../lib/stats'
 import type { ExerciseEntry, RoutineInput, Units, Workout } from '../lib/types'
 import { formatDistance, formatDuration, formatPace, formatWeight } from '../lib/units'
+import { formatIncrease } from '../lib/progression'
 import { SaveRoutinePanel } from './SaveRoutinePanel'
 
 interface Props {
@@ -86,6 +87,9 @@ export function History({ workouts, units, onEdit, onDelete, onSaveRoutine, week
             <li key={i}>
               <strong>{isCardio(ex) ? ex.name : exerciseLabel(ex.name, equipmentOf(ex))}</strong>{' '}
               <span className="muted">{describe(ex, units)}</span>
+              {!isCardio(ex) && ex.nextIncreaseKg ? (
+                <span className="tag next-plan">Next: {formatIncrease(ex.nextIncreaseKg, units.weight)}</span>
+              ) : null}
             </li>
           ))}
         </ul>

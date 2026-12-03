@@ -43,6 +43,7 @@ function isEntry(ex: unknown): boolean {
     (ex.kind === undefined || ex.kind === 'strength') &&
     (ex.equipment === undefined || isEquipment(ex.equipment)) &&
     (ex.restSec === undefined || typeof ex.restSec === 'number') &&
+    (ex.nextIncreaseKg === undefined || typeof ex.nextIncreaseKg === 'number') &&
     Array.isArray(ex.sets) &&
     ex.sets.every((s) => isObj(s) && typeof s.reps === 'number' && typeof s.weightKg === 'number')
   )

@@ -24,6 +24,8 @@ export interface StrengthEntry {
   equipment?: Equipment
   /** Rest between sets chosen for this exercise; reused next time. Absent = the default from Settings. */
   restSec?: number
+  /** Planned weight increase for the next session of this exercise (kg, added to every set). */
+  nextIncreaseKg?: number
   sets: WorkoutSet[]
 }
 
