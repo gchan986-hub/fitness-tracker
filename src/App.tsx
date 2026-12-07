@@ -33,6 +33,7 @@ import {
 } from './lib/rest'
 import { findRoutineByName, fullCatalog } from './lib/routines'
 import { exerciseCatalog } from './lib/stats'
+import { keepScreenAwake } from './lib/awake'
 import { todayLocal } from './lib/id'
 import { readWeeklyGoal, saveWeeklyGoal, weekStart, weekStats, weeklyStreak } from './lib/weekly'
 import type { BodyWeight, Profile, Routine, RoutineInput, Units, Workout } from './lib/types'
@@ -158,6 +159,7 @@ export default function App() {
   }, [])
   const startRest = (sec: number) => {
     unlockAudio()
+    keepScreenAwake() // also done by the timer, but iPhone is more willing during the tap
     setRest({ endAt: Date.now() + sec * 1000, totalSec: sec })
   }
   const adjustRest = (delta: number) => {

@@ -947,9 +947,23 @@ describe('App', () => {
       expect(flash()).toBeInTheDocument()
       await advance(4_000)
       expect(flash()).toBeInTheDocument()
-      await advance(1_000)
+      await advance(1_500)
       expect(flash()).not.toBeInTheDocument()
       expect(screen.getByRole('timer', { name: 'Rest timer' })).toHaveTextContent('Rest over')
+    })
+
+    it('still alerts if rest ended while the phone was locked, and says how long ago', async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      render(<App />)
+      await addExercise(user, 'Squat')
+      await user.click(screen.getByRole('button', { name: 'Exercise 1 set 1 done' }))
+      await advance(10_000)
+      // Phone locked: nothing runs for 2 minutes, then the app wakes up in one go
+      await act(() => vi.advanceTimersByTime(120_000))
+      expect(flash()).toBeInTheDocument()
+      expect(screen.getByRole('timer', { name: 'Rest timer' })).toHaveTextContent(/Rest ended 0:4\d ago/)
+      await advance(5_500)
+      expect(flash()).not.toBeInTheDocument()
     })
 
     it('can be turned off in Settings', async () => {

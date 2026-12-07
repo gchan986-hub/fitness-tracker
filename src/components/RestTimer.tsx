@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { countdownPip, repeatsFor, restOverAlert, type RestSound, type RestState } from '../lib/rest'
 import { formatDuration } from '../lib/units'
 import { RestFlash } from './RestFlash'
+import { allowScreenSleep, keepScreenAwake } from '../lib/awake'
 
 interface Props {
   rest: RestState
@@ -19,6 +20,8 @@ export const FLASH_MS = 5000
 export function RestTimer({ rest, sound, flash = true, onAdjust, onDismiss }: Props) {
   const [now, setNow] = useState(() => Date.now())
   const alertedFor = useRef<number | null>(null)
+  /** When the alert actually fired: later than the end time if the phone was locked or in another app. */
+  const [alertAt, setAlertAt] = useState<number | null>(null)
   const pippedAt = useRef<string | null>(null)
   const repeats = useRef<ReturnType<typeof setTimeout>[]>([])
 
@@ -44,6 +47,7 @@ export function RestTimer({ rest, sound, flash = true, onAdjust, onDismiss }: Pr
     if (!over || alertedFor.current === rest.endAt) return
     alertedFor.current = rest.endAt
     repeats.current.forEach(clearTimeout)
+    setAlertAt(Date.now())
     restOverAlert(sound)
     repeats.current = repeatsFor(sound).map((ms) => setTimeout(() => restOverAlert(sound, false), ms))
   }, [over, rest.endAt, sound])
@@ -56,31 +60,27 @@ export function RestTimer({ rest, sound, flash = true, onAdjust, onDismiss }: Pr
     return () => clearTimeout(t)
   }, [over, onDismiss])
 
-  // Keep the screen on while counting down so the phone doesn't lock and silence the alert.
+  // Keep the screen on while counting down, so the phone doesn't lock and freeze the alert.
   useEffect(() => {
-    if (over || !('wakeLock' in navigator)) return
-    let lock: WakeLockSentinel | undefined
-    let cancelled = false
-    navigator.wakeLock
-      .request('screen')
-      .then((l) => (cancelled ? void l.release() : (lock = l)))
-      .catch(() => {})
-    return () => {
-      cancelled = true
-      void lock?.release()
-    }
+    if (over) return
+    keepScreenAwake()
+    return () => allowScreenSleep()
   }, [over])
 
   const pct = rest.totalSec > 0 ? Math.min(100, (remaining / rest.totalSec) * 100) : 0
 
   return (
     <>
-      {over && flash && now < rest.endAt + FLASH_MS && (
+      {over && flash && alertAt !== null && now < alertAt + FLASH_MS && (
         <RestFlash onClose={onDismiss} />
       )}
       <div className={over ? 'rest-bar over' : 'rest-bar'} role="timer" aria-label="Rest timer">
         <div className="rest-progress" style={{ width: `${pct}%` }} />
-        <span className="rest-time">{over ? 'Rest over · next set' : `Rest ${formatDuration(remaining)}`}</span>
+        <span className="rest-time">{!over
+          ? `Rest ${formatDuration(remaining)}`
+          : alertAt !== null && alertAt - rest.endAt > 3000
+            ? `Rest ended ${formatDuration(Math.floor((alertAt - rest.endAt) / 1000))} ago`
+            : 'Rest over · next set'}</span>
         <span className="rest-actions">
           {over ? (
             <button type="button" onClick={onDismiss}>
