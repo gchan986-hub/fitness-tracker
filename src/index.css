@@ -249,3 +249,4 @@ button:disabled { opacity: 0.5; cursor: default; }
 .bump-note { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0.1rem 0 0.5rem; padding: 0.35rem 0.6rem; border-radius: 8px; font-size: 0.85rem; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .link-btn { min-height: 32px; padding: 0 0.4rem; border: none; background: transparent; color: var(--accent); font-weight: 600; text-decoration: underline; }
 .next-plan { margin-left: 0.4rem; background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
+.feedback h3 { margin-top: 0; }

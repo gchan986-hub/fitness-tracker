@@ -1405,4 +1405,41 @@ describe('App', () => {
     await user.selectOptions(screen.getByLabelText('Exercise 1 equipment'), 'dumbbell')
     expect(screen.getByLabelText('Exercise 1 set 2 weight')).toHaveValue('30')
   })
+
+  describe('feedback', () => {
+    afterEach(() => {
+      Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })
+    })
+
+    it('shares the note with app details through the share sheet', async () => {
+      const share = vi.fn(() => Promise.resolve())
+      Object.defineProperty(navigator, 'share', { value: share, configurable: true })
+      const user = userEvent.setup()
+      render(<App />)
+      await user.click(await screen.findByRole('button', { name: 'Settings' }))
+      const send = screen.getByRole('button', { name: 'Send feedback' })
+      expect(send).toBeDisabled()
+      await user.type(screen.getByLabelText('Your feedback'), 'Love the calendar')
+      await user.click(send)
+      expect(share).toHaveBeenCalledTimes(1)
+      const { text } = (share.mock.calls[0] as unknown as [{ text: string }])[0]
+      expect(text).toMatch(/^Love the calendar\n\n— App info —\nVersion: /)
+      expect(text).toContain('Logging style: Tick each set')
+      expect(await screen.findByText('Thanks for the feedback!')).toBeInTheDocument()
+      expect(screen.getByLabelText('Your feedback')).toHaveValue('')
+    })
+
+    it('copies the note when sharing is not available, without app details if unticked', async () => {
+      const user = userEvent.setup()
+      const writeText = vi.fn(() => Promise.resolve())
+      render(<App />)
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+      await user.click(await screen.findByRole('button', { name: 'Settings' }))
+      await user.type(screen.getByLabelText('Your feedback'), 'Add a plank timer')
+      await user.click(screen.getByRole('checkbox', { name: /Include app version/ }))
+      await user.click(screen.getByRole('button', { name: 'Send feedback' }))
+      expect(writeText).toHaveBeenCalledWith('Add a plank timer')
+      expect(await screen.findByText(/^Copied\./)).toBeInTheDocument()
+    })
+  })
 })

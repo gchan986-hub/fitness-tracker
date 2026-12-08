@@ -17,6 +17,7 @@ A mobile-friendly workout log you can install on your phone's home screen (PWA).
 - **Unticked sets check**: saving a workout with weights sets that weren't ticked asks whether to mark them done, discard them (dropping exercises with no sets left), or keep logging.
 - **Unsaved workout is kept**: the workout you're logging (exercises, sets, ticks, rest choices, notes, date, routine) is saved on the device as you go and restored if the app is closed, with an OK / Discard note. It's cleared when you tap Save workout.
 - **Profile**: name, height (cm, or ft/in when using lb) and optional birth year, plus a body weight log (one weigh-in per day) charted in Progress. A first-launch prompt asks a new user to set it up. Each device has its own profile and data, so sharing the link gives someone their own separate app.
+- **Send feedback** (Settings): testers write a note and send it through their phone's share sheet (Messages, WhatsApp, email…) to whoever shared the app, optionally with the app version, device type, screen size and logging style. Falls back to copying the note. No address is built into the app.
 - **Settings**: kg or lb, km or mi, and backup export/import as JSON (includes routines).
 
 Data stays on your device in the browser (IndexedDB). There are no accounts and no server. Use **Settings → Download backup** regularly. Clearing the browser's site data deletes your workouts.

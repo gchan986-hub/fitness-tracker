@@ -5,6 +5,7 @@ import { REST_OPTIONS, REST_SOUNDS, testRestAlert, type RestSound } from '../lib
 import { formatDuration } from '../lib/units'
 import type { LogStyle } from '../App'
 import type { BodyWeight, Profile, Units } from '../lib/types'
+import { FeedbackCard } from './FeedbackCard'
 import { ProfileCard } from './ProfileCard'
 import { RestFlash } from './RestFlash'
 import { FLASH_MS } from './RestTimer'
@@ -114,6 +115,7 @@ export function Settings({
         onAddWeight={onAddWeight}
         onDeleteWeight={onDeleteWeight}
       />
+      <FeedbackCard logStyle={logStyle} />
       <fieldset className="card">
         <legend>Weight unit</legend>
         {(['kg', 'lb'] as const).map((u) => (
