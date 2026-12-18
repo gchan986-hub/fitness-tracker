@@ -145,7 +145,7 @@ interface Props {
   /** When set, the form edits this workout instead of creating a new one. */
   editing?: Workout
   onSave: (w: Workout) => Promise<void>
-  onSaveRoutine: (input: RoutineInput, replaceId?: string) => Promise<boolean>
+  onSaveRoutine: (input: RoutineInput) => Promise<boolean>
   onCancel?: () => void
   /** When given, each set gets a ✓ button that calls this with the exercise's rest (to start the rest timer). */
   onSetDone?: (restSec: number) => void
@@ -727,8 +727,8 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
           defaultDays={day >= 0 ? [day] : []}
           source={routineName ? findRoutineByName(routines, routineName) : undefined}
           onCancel={() => setSavingRoutine(false)}
-          onSave={async (input, replaceId) => {
-            const saved = await onSaveRoutine(input, replaceId)
+          onSave={async (input) => {
+            const saved = await onSaveRoutine(input)
             if (saved) {
               setSavingRoutine(false)
               setRoutineName(input.name)

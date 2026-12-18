@@ -16,7 +16,7 @@ interface Props {
   units: Units
   onEdit: (w: Workout) => void
   onDelete: (w: Workout) => void
-  onSaveRoutine: (input: RoutineInput, replaceId?: string) => Promise<boolean>
+  onSaveRoutine: (input: RoutineInput) => Promise<boolean>
   routines: Routine[]
   weeklyGoal: number
   onWeeklyGoalChange: (n: number) => void
@@ -102,8 +102,8 @@ export function History({ workouts, units, onEdit, onDelete, onSaveRoutine, rout
             defaultDays={[weekdayOf(w.date)]}
             source={w.routineName ? findRoutineByName(routines, w.routineName) : undefined}
             onCancel={() => setSavingFrom(undefined)}
-            onSave={async (input, replaceId) => {
-              const saved = await onSaveRoutine(input, replaceId)
+            onSave={async (input) => {
+              const saved = await onSaveRoutine(input)
               if (saved) setSavingFrom(undefined)
               return saved
             }}

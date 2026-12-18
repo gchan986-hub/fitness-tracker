@@ -194,7 +194,16 @@ export default function App() {
    */
   const saveRoutineInput = async (input: RoutineInput, id?: string): Promise<boolean> => {
     const clash = findRoutineByName(routines, input.name)
-    if (clash && clash.id !== id && !confirm(`Replace your existing routine "${clash.name}"?`)) return false
+    const plural = (n: number) => `${n} exercise${n === 1 ? '' : 's'}`
+    if (
+      clash &&
+      clash.id !== id &&
+      !confirm(
+        `A routine called "${clash.name}" already exists. Replace it? Its previous ${plural(clash.exercises.length)} ` +
+          `will be deleted and replaced with these ${input.exercises.length}.`,
+      )
+    )
+      return false
     const targetId = id ?? clash?.id ?? newId()
     if (id && clash && clash.id !== id) await deleteRoutine(clash.id)
     const existing = routines.find((r) => r.id === targetId)
