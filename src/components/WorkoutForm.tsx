@@ -41,6 +41,8 @@ interface ExerciseDraft {
   restSec?: number
   /** True once you've typed numbers in this card; until then it may be re-filled from history. */
   edited?: boolean
+  /** Cardio only, not saved: ticked off as done during the session. */
+  cardioDone?: boolean
   /** Weights only: planned increase for next session (kg). */
   nextIncKg?: number
   /** Weights only, not saved: increase applied when pre-filling from last time's plan (kg). */
@@ -315,11 +317,12 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
     return session.startedAt ? { durationSec: sessionElapsedSec(session) } : {}
   }
 
-  /** Weights sets not ticked off, per exercise (only while logging live, where sets can be ticked). */
+  /** Weights sets and cardio not ticked off, per exercise (only while logging live, where things can be ticked). */
   const untickedSets = () =>
     !editing && onSetDone
       ? exercises.flatMap((x) => {
-          if (x.kind !== 'strength') return []
+          if (x.kind === 'cardio')
+            return x.cardioDone ? [] : [{ key: x.key, label: x.name.trim() || 'Unnamed activity', sets: [], cardio: true }]
           const sets = x.sets.flatMap((s, i) => (s.done ? [] : [i + 1]))
           return sets.length ? [{ key: x.key, label: exerciseLabel(x.name.trim() || 'Unnamed exercise', x.equipment), sets }] : []
         })
@@ -340,13 +343,15 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
     await saveWith(exercises)
   }
 
-  /** Before saving: count unticked sets as done, or drop them (and any exercise left with no sets). */
+  /** Before saving: count unticked sets and cardio as done, or drop them (and any exercise left with no sets). */
   const resolveUnticked = async (choice: 'done' | 'discard') => {
     const list =
       choice === 'done'
-        ? exercises.map((x) => (x.kind === 'strength' ? { ...x, sets: x.sets.map((s) => ({ ...s, done: true })) } : x))
+        ? exercises.map((x) =>
+            x.kind === 'strength' ? { ...x, sets: x.sets.map((s) => ({ ...s, done: true })) } : { ...x, cardioDone: true },
+          )
         : exercises.flatMap((x) => {
-            if (x.kind !== 'strength') return [x]
+            if (x.kind === 'cardio') return x.cardioDone ? [x] : []
             const sets = x.sets.filter((s) => s.done)
             return sets.length ? [{ ...x, sets }] : []
           })
@@ -551,12 +556,15 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
             )}
             {ex.kind === 'cardio' ? (
               <>
-                <div className="cardio-row set-head" aria-hidden>
+                <div className={onSetDone ? 'cardio-row set-head with-done' : 'cardio-row set-head'} aria-hidden>
                   <span>Distance ({units.distance})</span>
                   <span>Min</span>
                   <span>Sec</span>
+                  {onSetDone && <span />}
                 </div>
-                <div className="cardio-row">
+                <div
+                  className={['cardio-row', onSetDone && 'with-done', ex.cardioDone && 'done'].filter(Boolean).join(' ')}
+                >
                   <input
                     aria-label={`Exercise ${n} distance`}
                     data-field="distance"
@@ -580,6 +588,21 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
                     value={ex.seconds}
                     onChange={(e) => updateExercise(ex.key, (x) => ({ ...x, edited: true, seconds: e.target.value }))}
                   />
+                  {onSetDone && (
+                    <button
+                      type="button"
+                      className="done-btn"
+                      aria-label={`Exercise ${n} done`}
+                      aria-pressed={!!ex.cardioDone}
+                      onClick={() => {
+                        updateExercise(ex.key, (x) => ({ ...x, edited: true, cardioDone: !x.cardioDone }))
+                        // Starts the workout timer like a ticked set, but no rest timer: that's for between sets.
+                        if (!ex.cardioDone && session.startedAt === null) setSession(startSession())
+                      }}
+                    >
+                      ✓
+                    </button>
+                  )}
                 </div>
                 {pace && <p className="muted pace">Pace {pace}</p>}
               </>
@@ -768,15 +791,26 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
 }
 
 interface UntickedProps {
-  items: { key: string; label: string; sets: number[] }[]
+  /** Weights: the unticked set numbers. Cardio: `cardio` and no sets. */
+  items: { key: string; label: string; sets: number[]; cardio?: boolean }[]
   onDone: () => void
   onDiscard: () => void
   onCancel: () => void
 }
 
-/** Asks what to do with sets that weren't ticked off before saving. */
+/** "3 sets aren't ticked", "1 cardio exercise isn't ticked", "2 sets and 1 cardio exercise aren't ticked". */
+function untickedTitle(sets: number, cardio: number): string {
+  const parts = [
+    sets ? `${sets} ${sets === 1 ? 'set' : 'sets'}` : '',
+    cardio ? `${cardio} cardio ${cardio === 1 ? 'exercise' : 'exercises'}` : '',
+  ].filter(Boolean)
+  return `${parts.join(' and ')} ${sets + cardio === 1 ? "isn't" : "aren't"} ticked`
+}
+
+/** Asks what to do with sets and cardio that weren't ticked off before saving. */
 function UntickedPrompt({ items, onDone, onDiscard, onCancel }: UntickedProps) {
-  const total = items.reduce((n, i) => n + i.sets.length, 0)
+  const sets = items.reduce((n, i) => n + i.sets.length, 0)
+  const cardio = items.filter((i) => i.cardio).length
   const titleId = useId()
   return (
     <div className="sheet-backdrop" onClick={onCancel}>
@@ -787,13 +821,12 @@ function UntickedPrompt({ items, onDone, onDiscard, onCancel }: UntickedProps) {
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 id={titleId}>
-          {total} {total === 1 ? "set isn't" : "sets aren't"} ticked
-        </h3>
+        <h3 id={titleId}>{untickedTitle(sets, cardio)}</h3>
         <ul className="unticked-list">
           {items.map((i) => (
             <li key={i.key}>
-              <strong>{i.label}</strong>: {i.sets.length === 1 ? 'set' : 'sets'} {i.sets.join(', ')}
+              <strong>{i.label}</strong>:{' '}
+              {i.cardio ? 'not ticked' : `${i.sets.length === 1 ? 'set' : 'sets'} ${i.sets.join(', ')}`}
             </li>
           ))}
         </ul>

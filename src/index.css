@@ -250,3 +250,5 @@ button:disabled { opacity: 0.5; cursor: default; }
 .link-btn { min-height: 32px; padding: 0 0.4rem; border: none; background: transparent; color: var(--accent); font-weight: 600; text-decoration: underline; }
 .next-plan { margin-left: 0.4rem; background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
 .feedback h3 { margin-top: 0; }
+.cardio-row.with-done { grid-template-columns: 1.4fr 1fr 1fr 44px; }
+.cardio-row.done input { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }

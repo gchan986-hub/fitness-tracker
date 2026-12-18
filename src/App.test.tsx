@@ -543,7 +543,10 @@ describe('App', () => {
       expect(localStorage.getItem('fitness-tracker:rest-sec')).toBe('60')
       await user.click(tab('Log'))
       await addExercise(user, 'Run')
-      expect(screen.queryByRole('button', { name: /done$/ })).not.toBeInTheDocument() // no ✓ on cardio
+      // Ticking cardio doesn't start a rest
+      await user.click(screen.getByRole('button', { name: 'Exercise 1 done' }))
+      expect(screen.getByRole('button', { name: 'Exercise 1 done' })).toHaveAttribute('aria-pressed', 'true')
+      expect(timer()).not.toBeInTheDocument()
       await addExercise(user, 'Squat')
       await user.click(screen.getByRole('button', { name: '+ Add set' }))
       await user.click(screen.getByRole('button', { name: 'Exercise 2 set 2 done' }))
@@ -1083,10 +1086,10 @@ describe('App', () => {
       await logSession(user)
       await user.click(screen.getByRole('button', { name: 'Save workout' }))
       const d = within(prompt()!)
-      expect(d.getByRole('heading')).toHaveTextContent("3 sets aren't ticked")
+      expect(d.getByRole('heading')).toHaveTextContent("3 sets and 1 cardio exercise aren't ticked")
       expect(prompt()).toHaveTextContent('Squat · Barbell: sets 2, 3')
       expect(prompt()).toHaveTextContent('Lateral Raise · Dumbbell: set 1')
-      expect(prompt()).not.toHaveTextContent('Run') // cardio has no ticks
+      expect(prompt()).toHaveTextContent('Run: not ticked')
       await user.click(d.getByRole('button', { name: 'Keep logging' }))
       expect(prompt()).not.toBeInTheDocument()
       expect(screen.queryByText('Workout saved')).not.toBeInTheDocument()
@@ -1117,7 +1120,7 @@ describe('App', () => {
       await user.click(screen.getByRole('button', { name: 'List' }))
       expect(await screen.findByText('5×100 kg')).toBeInTheDocument()
       expect(screen.queryByText('Lateral Raise · Dumbbell')).not.toBeInTheDocument()
-      expect(screen.getByText('Run')).toBeInTheDocument()
+      expect(screen.queryByText('Run')).not.toBeInTheDocument() // unticked cardio is dropped too
     })
 
     it('does not ask when every set is ticked, or when editing an old workout', async () => {
@@ -1532,6 +1535,53 @@ describe('App', () => {
       expect(await listRoutines()).toMatchObject([
         { id: 'mon', exercises: [{ name: 'Bench Press', kind: 'strength', equipment: 'barbell' }] },
       ])
+    })
+  })
+
+  describe('ticking cardio', () => {
+    it('ticks a cardio exercise, starts the workout timer, and keeps it when discarding unticked sets', async () => {
+      const user = userEvent.setup()
+      render(<App />)
+      await addExercise(user, 'Run')
+      await user.type(screen.getByLabelText('Exercise 1 distance'), '5')
+      await user.type(screen.getByLabelText('Exercise 1 minutes'), '25')
+      expect(screen.getByRole('button', { name: 'Start now' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Exercise 1 done' }))
+      expect(screen.getByRole('timer', { name: 'Workout time' })).toBeInTheDocument()
+      expect(screen.queryByRole('timer', { name: 'Rest timer' })).not.toBeInTheDocument()
+
+      await addExercise(user, 'Squat')
+      await user.type(screen.getByLabelText('Exercise 2 set 1 reps'), '5')
+      await user.click(screen.getByRole('button', { name: 'Save workout' }))
+      const prompt = within(screen.getByRole('dialog', { name: /ticked$/ }))
+      expect(prompt.getByRole('heading')).toHaveTextContent("1 set isn't ticked")
+      await user.click(prompt.getByRole('button', { name: 'Discard them & save' }))
+      expect(await screen.findByText('Workout saved')).toBeInTheDocument()
+      await user.click(tab('History'))
+      await user.click(screen.getByRole('button', { name: 'List' }))
+      expect(await screen.findByText('5 km in 25:00 (5:00 /km)')).toBeInTheDocument()
+      expect(screen.queryByText('Squat · Barbell')).not.toBeInTheDocument()
+    })
+
+    it('asks about an unticked cardio exercise on its own, and "Mark them done" keeps it', async () => {
+      const user = userEvent.setup()
+      render(<App />)
+      await addExercise(user, 'Cycling')
+      await user.type(screen.getByLabelText('Exercise 1 minutes'), '30')
+      await user.click(screen.getByRole('button', { name: 'Save workout' }))
+      const prompt = within(screen.getByRole('dialog', { name: /ticked$/ }))
+      expect(prompt.getByRole('heading')).toHaveTextContent("1 cardio exercise isn't ticked")
+      expect(screen.getByRole('dialog')).toHaveTextContent('Cycling: not ticked')
+      await user.click(prompt.getByRole('button', { name: 'Mark them done & save' }))
+      expect(await screen.findByText('Workout saved')).toBeInTheDocument()
+    })
+
+    it('has no ✓ on cardio when recording a whole workout', async () => {
+      localStorage.setItem('fitness-tracker:log-style', 'whole')
+      const user = userEvent.setup()
+      render(<App />)
+      await addExercise(user, 'Run')
+      expect(screen.queryByRole('button', { name: 'Exercise 1 done' })).not.toBeInTheDocument()
     })
   })
 })
