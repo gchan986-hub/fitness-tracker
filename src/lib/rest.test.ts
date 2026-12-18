@@ -3,6 +3,7 @@ import {
   _resetAudioForTests,
   DEFAULT_REST_SEC,
   installAudioUnlock,
+  mixWithOtherAudio,
   readRestSec,
   readRestSound,
   readRestState,
@@ -97,5 +98,16 @@ describe('sound engine on iPhone', () => {
     document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     restOverAlert('soft')
     expect(e.played).toEqual([1175, 880])
+  })
+})
+
+describe('playing alongside music', () => {
+  it('asks iPhone to mix the app\'s sounds with other audio instead of pausing it', () => {
+    const session = { type: 'auto' }
+    Object.defineProperty(navigator, 'audioSession', { value: session, configurable: true })
+    mixWithOtherAudio()
+    expect(session.type).toBe('ambient')
+    Object.defineProperty(navigator, 'audioSession', { value: undefined, configurable: true })
+    expect(() => mixWithOtherAudio()).not.toThrow()
   })
 })

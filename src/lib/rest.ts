@@ -86,6 +86,7 @@ export function unlockAudio(): void {
       | AudioCtor
       | undefined
     if (!AC) return
+    mixWithOtherAudio()
     audio ??= new AC()
     if (audio.state !== 'running') void audio.resume().catch(() => {})
     const blip = audio.createBuffer?.(1, 1, 22050)
@@ -97,6 +98,19 @@ export function unlockAudio(): void {
     }
   } catch {
     /* no sound available */
+  }
+}
+
+/**
+ * Tells iPhone (Safari 16.4+) that this app's sounds are short effects to be mixed with whatever else is playing,
+ * so the chime plays over Spotify instead of pausing it.
+ */
+export function mixWithOtherAudio(): void {
+  try {
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+    if (session && session.type !== 'ambient') session.type = 'ambient'
+  } catch {
+    /* not supported */
   }
 }
 
