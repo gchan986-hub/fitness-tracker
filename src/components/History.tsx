@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { formatDate, todayLocal } from '../lib/id'
 import { CalendarView } from './CalendarView'
 import { WeeklySummary } from './WeeklySummary'
-import { routineExercisesFrom, weekdayOf } from '../lib/routines'
+import { findRoutineByName, routineExercisesFrom, weekdayOf } from '../lib/routines'
 import { formatSessionLength } from '../lib/session'
 import { exerciseLabel } from '../lib/equipment'
 import { equipmentOf, isCardio, sortByDateDesc, workoutDistanceKm, workoutVolume } from '../lib/stats'
-import type { ExerciseEntry, RoutineInput, Units, Workout } from '../lib/types'
+import type { ExerciseEntry, Routine, RoutineInput, Units, Workout } from '../lib/types'
 import { formatDistance, formatDuration, formatPace, formatWeight } from '../lib/units'
 import { formatIncrease } from '../lib/progression'
 import { SaveRoutinePanel } from './SaveRoutinePanel'
@@ -16,7 +16,8 @@ interface Props {
   units: Units
   onEdit: (w: Workout) => void
   onDelete: (w: Workout) => void
-  onSaveRoutine: (input: RoutineInput) => Promise<boolean>
+  onSaveRoutine: (input: RoutineInput, replaceId?: string) => Promise<boolean>
+  routines: Routine[]
   weeklyGoal: number
   onWeeklyGoalChange: (n: number) => void
 }
@@ -59,7 +60,7 @@ function readView(): View {
   }
 }
 
-export function History({ workouts, units, onEdit, onDelete, onSaveRoutine, weeklyGoal, onWeeklyGoalChange }: Props) {
+export function History({ workouts, units, onEdit, onDelete, onSaveRoutine, routines, weeklyGoal, onWeeklyGoalChange }: Props) {
   const [savingFrom, setSavingFrom] = useState<string>()
   const today = todayLocal()
   const [view, setViewState] = useState<View>(readView)
@@ -99,9 +100,10 @@ export function History({ workouts, units, onEdit, onDelete, onSaveRoutine, week
             exercises={routineExercisesFrom(w.exercises)}
             defaultName={w.routineName ?? ''}
             defaultDays={[weekdayOf(w.date)]}
+            source={w.routineName ? findRoutineByName(routines, w.routineName) : undefined}
             onCancel={() => setSavingFrom(undefined)}
-            onSave={async (input) => {
-              const saved = await onSaveRoutine(input)
+            onSave={async (input, replaceId) => {
+              const saved = await onSaveRoutine(input, replaceId)
               if (saved) setSavingFrom(undefined)
               return saved
             }}

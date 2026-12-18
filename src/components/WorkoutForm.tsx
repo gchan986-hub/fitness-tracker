@@ -1,6 +1,6 @@
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { newId, todayLocal } from '../lib/id'
-import { dedupeExercises, sortRoutines, weekdayOf } from '../lib/routines'
+import { dedupeExercises, findRoutineByName, sortRoutines, weekdayOf } from '../lib/routines'
 import { EQUIPMENT, exerciseLabel, isEquipment } from '../lib/equipment'
 import { catalogKey, equipmentOf, exerciseKey, isCardio, kindOf, lastEntryFor, type CatalogItem } from '../lib/stats'
 import type { Equipment, ExerciseEntry, ExerciseKind, Routine, RoutineExercise, RoutineInput, Units, Workout } from '../lib/types'
@@ -145,7 +145,7 @@ interface Props {
   /** When set, the form edits this workout instead of creating a new one. */
   editing?: Workout
   onSave: (w: Workout) => Promise<void>
-  onSaveRoutine: (input: RoutineInput) => Promise<boolean>
+  onSaveRoutine: (input: RoutineInput, replaceId?: string) => Promise<boolean>
   onCancel?: () => void
   /** When given, each set gets a ✓ button that calls this with the exercise's rest (to start the rest timer). */
   onSetDone?: (restSec: number) => void
@@ -725,9 +725,10 @@ export function WorkoutForm({ units, history, catalog, routines, editing, onSave
           exercises={namedExercises()}
           defaultName={routineName}
           defaultDays={day >= 0 ? [day] : []}
+          source={routineName ? findRoutineByName(routines, routineName) : undefined}
           onCancel={() => setSavingRoutine(false)}
-          onSave={async (input) => {
-            const saved = await onSaveRoutine(input)
+          onSave={async (input, replaceId) => {
+            const saved = await onSaveRoutine(input, replaceId)
             if (saved) {
               setSavingRoutine(false)
               setRoutineName(input.name)

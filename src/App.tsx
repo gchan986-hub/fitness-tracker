@@ -201,7 +201,7 @@ export default function App() {
     const now = new Date().toISOString()
     await saveRoutine({ ...input, id: targetId, createdAt: existing?.createdAt ?? now, updatedAt: now })
     await reload()
-    setToast('Routine saved')
+    setToast(existing ? 'Routine updated' : 'Routine saved')
     return true
   }
 
@@ -282,6 +282,7 @@ export default function App() {
                   setToast('Workout deleted')
                 }}
                 onSaveRoutine={saveRoutineInput}
+                routines={routines}
                 weeklyGoal={weeklyGoal}
                 onWeeklyGoalChange={changeWeeklyGoal}
               />

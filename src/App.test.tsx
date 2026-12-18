@@ -1442,4 +1442,107 @@ describe('App', () => {
       expect(await screen.findByText(/^Copied\./)).toBeInTheDocument()
     })
   })
+
+  describe('updating a routine from a changed session', () => {
+    const push = {
+      id: 'push',
+      name: 'Push day',
+      days: [1, 4],
+      exercises: [
+        { name: 'Bench Press', kind: 'strength' as const, equipment: 'barbell' as const },
+        { name: 'Run', kind: 'cardio' as const },
+      ],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
+
+    async function changedPushSession(user: User) {
+      await user.click(await screen.findByRole('button', { name: /^Push day/ }))
+      await user.click(screen.getByRole('button', { name: 'Remove exercise 2' })) // drop the run
+      await addExercise(user, 'Lateral Raise')
+      await user.click(screen.getByRole('button', { name: 'Save as routine' }))
+      return within(screen.getByRole('group', { name: 'Save as routine' }))
+    }
+
+    it('replaces the routine it came from, after asking, and keeps its days', async () => {
+      await saveRoutine(push)
+      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+      const user = userEvent.setup()
+      render(<App />)
+      const panel = await changedPushSession(user)
+      expect(panel.getByLabelText('Routine name')).toHaveValue('Push day')
+      expect(panel.getByRole('button', { name: 'Monday' })).toHaveAttribute('aria-pressed', 'true')
+      expect(panel.getByRole('button', { name: 'Thursday' })).toHaveAttribute('aria-pressed', 'true')
+      await user.click(panel.getByRole('button', { name: 'Update “Push day”' }))
+      expect(confirmSpy).toHaveBeenCalledWith(
+        'Replace your saved routine "Push day"? Its previous 2 exercises will be deleted and replaced with these 2.',
+      )
+      expect(await screen.findByText('Routine updated')).toBeInTheDocument()
+      expect(await listRoutines()).toMatchObject([
+        {
+          id: 'push',
+          name: 'Push day',
+          days: [1, 4],
+          createdAt: '2026-01-01T00:00:00.000Z',
+          exercises: [
+            { name: 'Bench Press', kind: 'strength', equipment: 'barbell' },
+            { name: 'Lateral Raise', kind: 'strength', equipment: 'dumbbell' },
+          ],
+        },
+      ])
+    })
+
+    it('leaves the routine alone if you cancel', async () => {
+      await saveRoutine(push)
+      vi.spyOn(window, 'confirm').mockReturnValue(false)
+      const user = userEvent.setup()
+      render(<App />)
+      const panel = await changedPushSession(user)
+      await user.click(panel.getByRole('button', { name: 'Update “Push day”' }))
+      expect(await listRoutines()).toEqual([push])
+      expect(screen.getByRole('group', { name: 'Save as routine' })).toBeInTheDocument()
+    })
+
+    it('can rename while updating, leaving a single routine', async () => {
+      await saveRoutine(push)
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      const user = userEvent.setup()
+      render(<App />)
+      const panel = await changedPushSession(user)
+      await user.clear(panel.getByLabelText('Routine name'))
+      await user.type(panel.getByLabelText('Routine name'), 'Push day B')
+      await user.click(panel.getByRole('button', { name: 'Update “Push day”' }))
+      expect(await screen.findByText('Routine updated')).toBeInTheDocument()
+      expect(await listRoutines()).toMatchObject([{ id: 'push', name: 'Push day B' }])
+    })
+
+    it('"Save as new" keeps the original and needs a different name', async () => {
+      await saveRoutine(push)
+      const user = userEvent.setup()
+      render(<App />)
+      const panel = await changedPushSession(user)
+      await user.click(panel.getByRole('button', { name: 'Save as new' }))
+      expect(panel.getByRole('alert')).toHaveTextContent('Give the new routine a different name')
+      await user.clear(panel.getByLabelText('Routine name'))
+      await user.type(panel.getByLabelText('Routine name'), 'Push day (light)')
+      await user.click(panel.getByRole('button', { name: 'Save as new' }))
+      expect(await screen.findByText('Routine saved')).toBeInTheDocument()
+      const names = (await listRoutines()).map((r) => r.name).sort()
+      expect(names).toEqual(['Push day', 'Push day (light)'])
+    })
+
+    it('offers Update from History too', async () => {
+      await saveRoutine(push)
+      await saveWorkout(workout('2026-01-05', [{ name: 'Bench Press', sets: sets([5, 80]) }], { routineName: 'Push day' }))
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      const user = userEvent.setup()
+      render(<App />)
+      await user.click(await screen.findByRole('button', { name: 'History' }))
+      await user.click(screen.getByRole('button', { name: 'Save as routine' }))
+      const panel = within(screen.getByRole('group', { name: 'Save as routine' }))
+      await user.click(panel.getByRole('button', { name: 'Update “Push day”' }))
+      expect(await screen.findByText('Routine updated')).toBeInTheDocument()
+      expect((await listRoutines())[0].exercises).toEqual([{ name: 'Bench Press', kind: 'strength', equipment: 'barbell' }])
+    })
+  })
 })
