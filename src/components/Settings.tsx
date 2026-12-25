@@ -5,7 +5,9 @@ import { REST_OPTIONS, REST_SOUNDS, testRestAlert, type RestSound } from '../lib
 import { formatDuration } from '../lib/units'
 import type { LogStyle } from '../App'
 import type { BodyWeight, Profile, Units } from '../lib/types'
+import { AccountCard } from './AccountCard'
 import { FeedbackCard } from './FeedbackCard'
+import type { Cloud } from '../lib/cloud/useCloud'
 import { ProfileCard } from './ProfileCard'
 import { RestFlash } from './RestFlash'
 import { FLASH_MS } from './RestTimer'
@@ -30,6 +32,7 @@ interface Props {
   onSaveProfile: (p: Profile) => Promise<void>
   onAddWeight: (b: BodyWeight) => Promise<void>
   onDeleteWeight: (b: BodyWeight) => Promise<void>
+  cloud: Cloud
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -53,6 +56,7 @@ export function Settings({
   onSaveProfile,
   onAddWeight,
   onDeleteWeight,
+  cloud,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [message, setMessage] = useState('')
@@ -66,14 +70,17 @@ export function Settings({
   const deleteAll = async (what: 'workouts' | 'routines') => {
     const count = what === 'workouts' ? plural(workoutCount, 'workout') : plural(routineCount, 'routine')
     const keep = what === 'workouts' ? 'Your routines are kept.' : 'Your logged workouts are kept.'
-    if (!confirm(`Delete all ${count}? ${keep} This can't be undone.`)) return
+    const everywhere = cloud.email ? ' This also deletes them from your account and your other devices.' : ''
+    if (!confirm(`Delete all ${count}? ${keep}${everywhere} This can't be undone.`)) return
     await (what === 'workouts' ? clearWorkouts() : clearRoutines())
     setDeleteMessage(`Deleted ${count}.`)
     onImported()
   }
 
   const deleteProfile = async () => {
-    if (!confirm("Delete your profile and all weigh-ins? Workouts and routines are kept. This can't be undone.")) return
+    const everywhere = cloud.email ? ' This also deletes them from your account and your other devices.' : ''
+    if (!confirm(`Delete your profile and all weigh-ins? Workouts and routines are kept.${everywhere} This can't be undone.`))
+      return
     await clearProfile()
     setDeleteMessage('Deleted profile and weigh-ins.')
     onImported()
@@ -115,6 +122,7 @@ export function Settings({
         onAddWeight={onAddWeight}
         onDeleteWeight={onDeleteWeight}
       />
+      <AccountCard cloud={cloud} />
       <FeedbackCard logStyle={logStyle} />
       <fieldset className="card">
         <legend>Weight unit</legend>

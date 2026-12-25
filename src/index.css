@@ -252,3 +252,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 .feedback h3 { margin-top: 0; }
 .cardio-row.with-done { grid-template-columns: 1.4fr 1fr 1fr 44px; }
 .cardio-row.done input { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.account h3 { margin-top: 0; }
+.sync-status { font-weight: 600; margin: 0.25rem 0 0.5rem; }
+.sync-status.synced { color: var(--weights); }
+.sync-status.syncing { color: var(--muted); }
+.sync-status.offline { color: var(--muted); font-weight: 400; font-size: 0.9rem; }
+.small { font-size: 0.8rem; margin-bottom: 0; }

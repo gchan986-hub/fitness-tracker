@@ -1,0 +1,18 @@
+/** Plain-English sign-in errors. Kept apart from sync.ts so showing them doesn't load Firebase. */
+const MESSAGES: Record<string, string> = {
+  'auth/invalid-credential': 'Wrong email or password.',
+  'auth/wrong-password': 'Wrong email or password.',
+  'auth/user-not-found': 'No account with that email. Tap "Create account" to make one.',
+  'auth/email-already-in-use': 'That email already has an account. Tap "Sign in" instead.',
+  'auth/weak-password': 'Choose a password with at least 6 characters.',
+  'auth/invalid-email': 'That email address doesn’t look right.',
+  'auth/missing-password': 'Enter your password.',
+  'auth/missing-email': 'Enter your email address.',
+  'auth/network-request-failed': 'No connection. Check your internet (or VPN) and try again.',
+  'auth/too-many-requests': 'Too many attempts. Wait a few minutes and try again.',
+}
+
+export function authMessage(err: unknown): string {
+  const code = (err as { code?: string } | null)?.code ?? ''
+  return MESSAGES[code] ?? 'Something went wrong. Please try again.'
+}

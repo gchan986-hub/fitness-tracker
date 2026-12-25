@@ -18,9 +18,10 @@ A mobile-friendly workout log you can install on your phone's home screen (PWA).
 - **Unsaved workout is kept**: the workout you're logging (exercises, sets, ticks, rest choices, notes, date, routine) is saved on the device as you go and restored if the app is closed, with an OK / Discard note. It's cleared when you tap Save workout.
 - **Profile**: name, height (cm, or ft/in when using lb) and optional birth year, plus a body weight log (one weigh-in per day) charted in Progress. A first-launch prompt asks a new user to set it up. Each device has its own profile and data, so sharing the link gives someone their own separate app.
 - **Send feedback** (Settings): testers write a note and send it through their phone's share sheet (Messages, WhatsApp, email…) to whoever shared the app, optionally with the app version, device type, screen size and logging style. Falls back to copying the note. No address is built into the app.
+- **Account & sync** (Settings, optional): sign in with an email and password to keep workouts, routines, the profile and weigh-ins in sync between phones and tablets (e.g. an iPhone and an Android phone). Changes made offline are saved on the device and upload when it's back online; changes from another device appear within seconds. On first sign-in a device's existing data is added to the account (if the same record exists in both, the account's copy is kept). Preferences (units, rest timer, sounds, weekly goal, logging style) and an unsaved workout stay per device. Nothing cloud-related is downloaded unless someone signs in.
 - **Settings**: kg or lb, km or mi, and backup export/import as JSON (includes routines).
 
-Data stays on your device in the browser (IndexedDB). There are no accounts and no server. Use **Settings → Download backup** regularly. Clearing the browser's site data deletes your workouts.
+Data is stored on the device in the browser (IndexedDB). Without an account, that's the only copy: use **Settings → Download backup** regularly, as clearing the browser's site data deletes your workouts. With an account, a copy is also kept in Firebase (Cloud Firestore, Hong Kong region) under that account only; `firestore.rules` lets each signed-in user read and write only their own data.
 
 ## Install on your phone
 
@@ -38,6 +39,7 @@ Requires Node 22+.
 npm install
 npm run dev        # local dev server
 npm test           # unit + UI tests (Vitest, jsdom, fake-indexeddb)
+npm run test:cloud # sync tests against local Firebase emulators (needs Java 21+)
 npm run lint
 npm run build      # production build in dist/
 ```
@@ -56,6 +58,8 @@ src/
 Weights are always stored in kilograms and distances in kilometres, converted for display. Workouts saved before cardio was added still load unchanged. Estimated 1RM uses the Epley formula: `weight × (1 + reps / 30)`.
 
 ## Deploy
+
+Sync uses Firebase project `workout-tracker-daa96` (config in `src/lib/cloud/config.ts`; these are public identifiers). Email/password sign-in must be enabled, the site's domain listed under Authentication → Settings → Authorized domains, and `firestore.rules` published (Firestore → Rules, or `npx firebase deploy --only firestore:rules`).
 
 `.github/workflows/ci.yml` runs lint, tests and a build on every push and PR, and deploys `main` to GitHub Pages. One-time setup: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 

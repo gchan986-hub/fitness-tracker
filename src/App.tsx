@@ -34,6 +34,7 @@ import {
 import { findRoutineByName, fullCatalog } from './lib/routines'
 import { exerciseCatalog } from './lib/stats'
 import { keepScreenAwake } from './lib/awake'
+import { useCloud } from './lib/cloud/useCloud'
 import { todayLocal } from './lib/id'
 import { readWeeklyGoal, saveWeeklyGoal, weekStart, weekStats, weeklyStreak } from './lib/weekly'
 import type { BodyWeight, Profile, Routine, RoutineInput, Units, Workout } from './lib/types'
@@ -104,7 +105,6 @@ export default function App() {
   }
   const [rest, setRestState] = useState<RestState | null>(() => readRestState())
   const formRef = useRef<WorkoutFormHandle>(null)
-
   const reload = useCallback(async () => {
     try {
       const [ws, rs, p, bw] = await loadAll()
@@ -116,6 +116,14 @@ export default function App() {
       setLoadError(`Could not open local storage: ${(err as Error).message}`)
     }
   }, [])
+  // Changes from another device arrive in bursts: reload once they settle.
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const scheduleReload = useCallback(() => {
+    if (reloadTimer.current) clearTimeout(reloadTimer.current)
+    reloadTimer.current = setTimeout(() => void reload(), 150)
+  }, [reload])
+  const cloud = useCloud(scheduleReload)
+
 
   useEffect(() => {
     let active = true
@@ -336,6 +344,7 @@ export default function App() {
                   await reload()
                   setToast('Weight logged')
                 }}
+                cloud={cloud}
                 onDeleteWeight={async (b) => {
                   await deleteBodyWeight(b.date)
                   await reload()
